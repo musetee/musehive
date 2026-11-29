@@ -898,8 +898,8 @@ HIVE_UI_HARNESS = r"""'use strict';
 const fs = require('fs'), assert = require('assert');
 const src = fs.readFileSync(process.argv[2], 'utf8').split('<script>')[1].split('</script>')[0];
 function el(tag) {
-  return {
-    tag, children: [], attrs: {}, hidden: false, disabled: false, _text: '',
+  const e = {
+    tag, children: [], attrs: {}, hidden: false, disabled: false, _text: '', parent: null,
     style: { setProperty() {} },
     set className(v) { this._cls = v; }, get className() { return this._cls || ''; },
     set textContent(v) { this._text = v == null ? '' : String(v); this.children = []; },
@@ -910,14 +910,29 @@ function el(tag) {
     set innerHTML(v) { this.children = [el('svg')]; }, get innerHTML() { return ''; },
     get firstChild() { return this.children[0]; },
     get lastChild() { return this.children[this.children.length - 1]; },
-    append(...kids) {
-      for (const k of kids)
-        this.children.push(k && typeof k === 'object' ? k : { textContent: String(k) });
+    _adopt(k) {
+      const kid = k && typeof k === 'object' ? k : { textContent: String(k) };
+      if (kid.parent) kid.parent.children.splice(kid.parent.children.indexOf(kid), 1);
+      kid.parent = e;
+      return kid;
     },
-    replaceChildren(...kids) { this.children = []; this.append(...kids); },
+    append(...kids) { for (const k of kids) e.children.push(e._adopt(k)); },
+    insertBefore(k, ref) {
+      const kid = e._adopt(k), i = ref == null ? -1 : e.children.indexOf(ref);
+      e.children.splice(i < 0 ? e.children.length : i, 0, kid);
+    },
+    replaceChildren(...kids) {
+      for (const c of e.children) if (c && typeof c === 'object') c.parent = null;
+      e.children = []; e.append(...kids);
+    },
+    remove() {
+      if (e.parent) e.parent.children.splice(e.parent.children.indexOf(e), 1);
+      e.parent = null;
+    },
     setAttribute(k, v) { this.attrs[k] = String(v); },
     addEventListener() {},
   };
+  return e;
 }
 const ids = {};
 global.document = {
@@ -936,9 +951,10 @@ global.fetch = (...a) => responder(...a);
 const api = new Function(src + `; return {
   renderDock, calmDockText, renderSecondary, expandPlugin, collapsePlugin,
   pluginDetails, setPayload: v => { lastPayload = v; }, pollHive, hive,
-  renderBoards, renderHive,
+  renderBoards, renderHive, renderChambers,
   dock: () => document.getElementById('needs-dock'),
   boardStrip: () => document.getElementById('board-strip'),
+  chambers: () => document.getElementById('chambers'),
   secondary: () => document.getElementById('secondary-body'),
   pill: () => document.getElementById('live-pill'),
 };`)();
@@ -1057,6 +1073,66 @@ assert.match(api.boardStrip().textContent, /看板不可达 · 8 秒内没读完
 api.renderBoards({ boards: [] });
 assert.strictEqual(api.boardStrip().textContent, '');
 console.log('board checks passed');
+// chamber keyed patching: a re-render reuses the same card node (so a 3 s poll
+// never restarts the wing flutter) and only patches text; a chamber move or a
+// vanished bee is the only thing that builds/detaches a node.
+const tb = (id, over = {}) => ({ id, name: 'bee-' + id, kind: 'claude',
+  status: 'working', zone: 'working', fresh: true, source: 'fleet',
+  observed_at: '00:00:00', ...over });
+const gridOf = sec => api.chambers().children[sec].children[1];
+api.renderChambers({ bees: [tb('w1'), tb('w2')] });
+const w1card = gridOf(0).children[0], w2card = gridOf(0).children[1];
+assert.match(w1card.className, /bee-live/, 'fresh working bee must flutter');
+api.renderChambers({ bees: [tb('w1', { observed_at: '00:00:03' }), tb('w2')] });
+assert.strictEqual(gridOf(0).children[0], w1card,
+                   'same id + chamber must keep its card node');
+assert.strictEqual(gridOf(0).children[1], w2card);
+assert.match(w1card.textContent, /00:00:03/, 'text patches in place');
+api.renderChambers({ bees: [
+  tb('w1', { zone: 'resting', status: 'sleeping', fresh: false }), tb('w2')] });
+const w1rest = gridOf(1).children[0];
+assert.notStrictEqual(w1rest, w1card, 'a chamber move builds a fresh card');
+assert.doesNotMatch(w1rest.className, /bee-live/, 'a resting bee never flutters');
+assert.strictEqual(gridOf(0).children.length, 1);
+assert.strictEqual(gridOf(0).children[0], w2card, 'the kept bee keeps its node');
+api.renderChambers({ bees: [tb('w2')] });
+assert.strictEqual(gridOf(0).children.length, 1);
+assert.strictEqual(gridOf(0).children[0], w2card);
+api.renderChambers({ bees: [] });
+assert.match(api.chambers().textContent, /蜂巢暂时是空的/);
+// decoration toggles in place: crown and Zzz land/lift on the kept card node,
+// without touching the static body+wings subtree.
+const mounted = (c, n) => (n.parentNode || n.parent) === c._deco.svg;
+api.renderChambers({ bees: [tb('w3'), tb('w2')] });
+const w3c = gridOf(0).children[0], w2n = gridOf(0).children[1];
+assert.ok(!mounted(w2n, w2n._deco.crown), 'a plain worker carries no crown');
+api.renderChambers({ bees: [tb('w3'), tb('w2', { role: 'coordinator' })] });
+assert.strictEqual(gridOf(0).children[0], w2n,
+                   'promotion keeps the node and leads its chamber');
+assert.ok(mounted(w2n, w2n._deco.crown), 'promotion lands the crown in place');
+api.renderChambers({ bees: [tb('w3'), tb('w2')] });
+assert.strictEqual(gridOf(0).children[0], w3c);
+assert.ok(!mounted(w2n, w2n._deco.crown), 'demotion lifts the crown');
+api.renderChambers({ bees: [
+  tb('w2', { zone: 'resting', status: 'sleeping', fresh: false }), tb('w3')] });
+const rest = gridOf(1).children[0];
+assert.ok(mounted(rest, rest._deco.sleep), 'a sleeping bee carries Zzz');
+api.renderChambers({ bees: [
+  tb('w2', { zone: 'resting', status: 'recorded', fresh: false }), tb('w3')] });
+assert.strictEqual(gridOf(1).children[0], rest, 'same id + chamber keeps the node');
+assert.ok(!mounted(rest, rest._deco.sleep), 'waking lifts Zzz in place');
+// evict-before-reorder: a surviving card is never re-inserted when a sibling
+// leaves the chamber (a DOM move would restart its flutter keyframes).
+api.renderChambers({ bees: [tb('w3'), tb('w2')] });
+const wg = gridOf(0), keep = wg.children[1];
+let moves = 0;
+const origIB = wg.insertBefore.bind(wg);
+wg.insertBefore = (k, ref) => { moves++; return origIB(k, ref); };
+api.renderChambers({ bees: [tb('w2')] });
+assert.strictEqual(moves, 0, 'a kept card must not move when a sibling leaves');
+assert.strictEqual(wg.children.length, 1);
+assert.strictEqual(wg.children[0], keep);
+console.log('chamber checks passed');
 (async () => {
   const payload = { mode: 'live', config: { status: 'ok', sections: [] },
                     plugins: [{ id: 'extra', title: 'P', status: 'ok',
@@ -1127,6 +1203,9 @@ class HiveUiTest(unittest.TestCase):
 
     def test_board_dock_and_strip(self):
         self.run_ui("board checks passed")
+
+    def test_chamber_cards_patch_in_place(self):
+        self.run_ui("chamber checks passed")
 
     def test_plugin_expansion_survives_re_renders(self):
         self.run_ui("plugin checks passed")

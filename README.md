@@ -25,6 +25,18 @@
 
 ## Inside the Live Hive Cockpit
 
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="Animated musehive hive cockpit: a breathing Needs-You dock, quota fuel bars, board progress pills and live pixel bees fluttering in their chambers" width="1220">
+</p>
+<p align="center">
+  <img src="docs/assets/musehive-cockpit.png" alt="Full musehive hive cockpit page: chambers for working, needs-you and resting pixel bees" width="720">
+</p>
+
+*Captured from `musehive --demo` — a clearly labeled example hive: crowned queen
+coordinator, fluttering live bees, Needs-You dock, boards strip and fuel bars.
+Live bees bob and flutter their wings; stale or recorded bees honestly keep
+still.*
+
 Switch to **Swarm roster** and the hive starts breathing. What you get today:
 
 - **Needs You dock** — an amber breathing strip across the top, fed cross-source:
@@ -47,6 +59,15 @@ Switch to **Swarm roster** and the hive starts breathing. What you get today:
 - **Vendor Quota Fuel Bars** — per-vendor remaining windows with the vendor's own
   sample timestamps, plus **Boards Progress Strip** — one card per queen board
   with per-block state pills.
+
+## Static demo
+
+A zero-dependency, no-backend snapshot of `musehive --demo` lives in
+[`docs/demo/index.html`](docs/demo/index.html) — the same cockpit, replayed
+from an embedded `DEMO_JSON` payload instead of a live server. To publish it on
+GitHub Pages: repo Settings → Pages → Deploy from a branch → `main` / `docs`,
+then open the site's `demo/` path. Regenerate the snapshot any time with
+`make demo` (or `python3 tools/make_demo.py` where make is absent).
 
 ## Architecture
 
@@ -86,7 +107,8 @@ python3 wizard.py
 One hive at a time: a running wizard records its address in
 `$XDG_STATE_HOME/musehive/server.json` (mode 0600 — it holds the token).
 Launching again prints that address and exits; `--new` skips the check.
-Ctrl+C stops it.
+Ctrl+C or `musehive --stop` stops it — either way the shutdown touches only
+the console's own HTTP process, never an agent.
 
 ### CLI options
 
@@ -100,6 +122,7 @@ musehive --profile lite        # force the bundled Swarm Lite checklist
 musehive --profile full        # force the external Full MuseOS checklist
 musehive --steps /path/to/steps.toml # your own checklist; wins over --profile
 musehive --new                 # start another wizard even if one is already running
+musehive --stop                # stop the running console; refused while a setup step runs
 ```
 
 ## Setup profiles
@@ -131,6 +154,7 @@ All endpoints are local-only and token-guarded; `/api/hive` additionally honors
 | --- | --- |
 | `GET /api/status` | checklist rows, active profile, overall readiness |
 | `POST /api/run/<step>` | stream a declared setup command (SSE; serialized, one at a time) |
+| `POST /api/shutdown` | stop the console itself: `{"stopped": true}` then a clean exit; 409 while a step runs |
 | `GET /api/hive` | the live cockpit payload: bees, needs_you, boards, gate, quota, config, plugins, coverage, per-source status |
 | `GET /api/hive/plugin/<id>` | manual expansion of one discovered `hive 1` plugin panel |
 | `GET /api/roster` | the session-record roster snapshot |

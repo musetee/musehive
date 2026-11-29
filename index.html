@@ -14,6 +14,7 @@ button { font:inherit; font-size:12px; font-weight:600; border:1px solid transpa
   padding:9px 14px; background:var(--accent); color:#20271c; cursor:pointer; white-space:nowrap; }
 button:hover { filter:brightness(1.1); } button:focus-visible, summary:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
 button.soft { background:var(--code); border-color:var(--line); color:var(--text); }
+button.confirm { border-color:var(--amber); color:var(--amber); background:#221b0f; }
 button:disabled { opacity:.45; cursor:default; } .mono, .eyebrow, .pill, .label { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; }
 .shell { display:grid; grid-template-columns:204px minmax(0,1fr); min-height:100vh; }
 .sidebar { border-right:1px solid var(--line); padding:32px 20px; display:flex; flex-direction:column; gap:48px; }
@@ -63,10 +64,15 @@ pre { background:var(--code); color:var(--green); border-radius:6px; padding:12p
 .member .role { color:var(--sub); font-size:10px; text-transform:uppercase; letter-spacing:1px; }
 .member-info { min-width:0; } .member-foot { border-top:1px solid var(--line); padding:11px 15px; display:flex; justify-content:space-between; gap:8px; align-items:center; font-size:10px; }
 .model { color:var(--sub); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.state { white-space:nowrap; color:#a8afa4; } .state:before { content:'○'; margin-right:5px; } .working .state { color:var(--green); } .working .state:before { content:'●'; }
+.state { white-space:nowrap; color:#a8afa4; } .state:before { content:'○'; margin-right:5px; } .bee-live .state { color:var(--green); }
+.bee-live .state:before { content:'●'; display:inline-block; animation:breathe 1.6s ease-in-out infinite; }
 .bee { width:58px; height:64px; flex:none; overflow:visible; color:var(--bee,var(--accent)); }
-.working .bee-body { animation:hover-bee 2.5s ease-in-out infinite; } .working .wings { animation:flutter .22s steps(2,end) infinite; transform-origin:22px 20px; }
-.sleep { fill:#909a8a; font:7px monospace; } @keyframes hover-bee { 50% { transform:translateY(-2px); } } @keyframes flutter { 50% { transform:translateY(-2px); } }
+.bee-live .bee { filter:drop-shadow(0 0 5px #aed89d55); }
+.bee-live .bee-body { animation:hover-bee 2.6s ease-in-out infinite; transform-origin:20px 20px; transform-box:fill-box; }
+.bee-live .wings { animation:flutter .28s ease-in-out infinite alternate; transform-origin:24px 20px; transform-box:fill-box; }
+.sleep { fill:#909a8a; font:7px monospace; }
+@keyframes hover-bee { 0% { transform:translateY(0) rotate(0); } 30% { transform:translateY(-3px) rotate(-2.5deg); } 70% { transform:translateY(1px) rotate(1.5deg); } 100% { transform:translateY(0) rotate(0); } }
+@keyframes flutter { from { transform:rotate(0); } to { transform:rotate(-26deg); } }
 .empty { color:var(--sub); padding:42px 20px; text-align:center; border:1px dashed var(--line); border-radius:10px; grid-column:1/-1; }
 .dock { margin-bottom:20px; }
 .dock-calm { border:1px solid var(--line); border-radius:10px; padding:12px 16px; color:var(--sub); font-size:12px; background:var(--card); }
@@ -144,6 +150,7 @@ a.board-title:hover { color:var(--accent); }
 .pill.live-ok { color:var(--green); border-color:#40533a; }
 .pill.live-paused { color:var(--sub); }
 .pill.live-collecting { color:var(--amber); border-color:#554420; }
+.pill.demo { color:var(--amber); border-color:#554420; background:#221b0f; }
 footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; font:10px/1.5 ui-monospace,monospace; border-top:1px solid var(--line); margin-top:32px; padding-top:18px; }
 @media (prefers-reduced-motion:reduce) { *, *:before, *:after { animation:none !important; transition:none !important; } }
 @media (min-width:1500px) { .roster { grid-template-columns:repeat(4,minmax(0,1fr)); } .bees { grid-template-columns:repeat(4,minmax(0,1fr)); } }
@@ -169,8 +176,9 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
   <div class="sidebar-foot"><strong>Local by design.</strong>Your agents. Your machine.<br>No credentials leave here.</div>
 </aside>
 <div class="workspace">
-<header class="topline"><span>Workspace <span aria-hidden="true">/</span> <b id="breadcrumb">Computer setup</b></span><span><span class="pill" id="profile-badge" hidden></span> <span class="pill">LOCAL CONSOLE</span></span></header>
+<header class="topline"><span>Workspace <span aria-hidden="true">/</span> <b id="breadcrumb">Computer setup</b></span><span><span class="pill" id="profile-badge" hidden></span> <span class="pill" id="console-pill">LOCAL CONSOLE</span> <button class="soft" id="stop-btn" title="Stops only this console — never your agents" onclick="stopConsole()">Stop console</button></span></header>
 <main class="wrap">
+  <div class="dock dock-calm" id="stop-note" role="status" hidden></div>
   <div class="hero"><div><p class="eyebrow">A home for your agents</p><h1 id="page-title">Prepare for takeoff.</h1>
     <p class="lead" id="page-lead">A few checks. A little setup. One computer ready for the swarm.</p></div><div class="hero-art" id="hero-bee" aria-hidden="true"></div></div>
   <section id="setup-view" aria-label="Computer setup">
@@ -203,26 +211,44 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
 </main></div></div>
 <script>
 const TOKEN = '__WIZARD_TOKEN__';
+// Static snapshot (docs/demo/index.html declares DEMO_JSON first): replay it,
+// never fetch — there is no backend behind a published page.
+const DEMO = typeof DEMO_JSON !== 'undefined' ? DEMO_JSON : null;
 const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls;
   if (text != null) e.textContent = text; return e; };
 const btn = (label, onclick, cls) => { const b = $('button', cls, label); b.onclick = onclick; return b; };
 let last = [], logs = {}, shut = {}, busy = null, showCmd = {}, booted = false;
 
 // Only fixed SVG markup goes through innerHTML; all source data uses textContent.
-function bee(crowned = false, sleeping = false) {
+// Body+wings are one static subtree for the card's whole life; crown and Zzz are
+// their own <g> nodes so a later poll can toggle them without re-stamping the svg
+// (which would restart the flutter keyframes).
+function bee() {
   const holder = $('span');
   holder.innerHTML = `<svg class="bee" viewBox="0 0 40 40" shape-rendering="crispEdges" aria-hidden="true">
-    ${crowned ? '<path fill="#efd17c" d="M13 5h3v3h3V4h3v4h3V5h3v7H13z"/><path fill="#a58138" d="M13 11h15v2H13z"/>' : ''}
-    ${sleeping ? '<text class="sleep" x="28" y="8">z</text><text class="sleep" x="33" y="3">z</text>' : ''}
     <g class="bee-body"><g class="wings" fill="#b8c9c5"><path d="M16 17v-6h3V8h5v6h-3v5z"/><path d="M24 18v-5h3v-3h5v6h-4v4z"/></g>
     <path fill="#090e0b" d="M10 18h5v-3h11v3h6v4h3v10h-4v4H15v-3h-5z"/>
     <path fill="currentColor" d="M12 20h5v-3h7v3h6v4h3v6h-4v4H16v-3h-4z"/>
     <path fill="#090e0b" d="M21 18h3v16h-3zM28 21h3v11h-3zM13 23h3v3h-3z"/>
     <path fill="#fff" opacity=".55" d="M13 20h5v2h-5zM18 18h3v2h-3z"/>
     <path fill="#090e0b" d="M7 25h5v3H7zM16 34h3v3h-3zM25 34h3v3h-3z"/></g></svg>`;
-  return holder.firstChild;
+  const svg = holder.firstChild;
+  const mk = t => document.createElementNS
+    ? document.createElementNS('http://www.w3.org/2000/svg', t) : document.createElement(t);
+  const crown = mk('g'), sleep = mk('g');
+  crown.innerHTML = '<path fill="#efd17c" d="M13 5h3v3h3V4h3v4h3V5h3v7H13z"/><path fill="#a58138" d="M13 11h15v2H13z"/>';
+  sleep.innerHTML = '<text class="sleep" x="28" y="8">z</text><text class="sleep" x="33" y="3">z</text>';
+  return { svg, crown, sleep };
 }
-document.getElementById('hero-bee').append(bee());
+const onSvg = (n, svg) => (n.parentNode || n.parent) === svg;
+function beeDeco(card, crowned, sleeping) {
+  const d = card._deco;
+  if (onSvg(d.crown, d.svg) === crowned && onSvg(d.sleep, d.svg) === sleeping) return;
+  d.crown.remove(); d.sleep.remove();
+  if (sleeping) d.svg.insertBefore(d.sleep, d.svg.firstChild);
+  if (crowned) d.svg.insertBefore(d.crown, d.svg.firstChild);   // crown, sleep, body
+}
+document.getElementById('hero-bee').append(bee().svg);
 
 function view(name) {
   const isSwarm = name === 'swarm';
@@ -274,6 +300,11 @@ async function pollHive(force) {
   if (hive.inflight) return;              // manual + timer polls share one request
   hive.inflight = true;
   try {
+    if (DEMO) {                           // snapshot: re-render once (or on Refresh)
+      if (force || lastPayload !== DEMO) { lastPayload = DEMO; renderHive(DEMO); }
+      return setLive(DEMO.collecting && DEMO.collecting.length
+        ? 'SNAPSHOT · STALE (' + DEMO.collecting.join(',') + ')' : 'SNAPSHOT');
+    }
     const headers = { 'X-Wizard-Token': TOKEN };
     if (hive.etag && !force) headers['If-None-Match'] = hive.etag;
     let r;
@@ -417,49 +448,109 @@ function renderFuel(q) {
   card.replaceChildren(...q.vendors.map(fuelRow));
 }
 
+const chamberEls = new Map();   // zone -> {sec, grid, cnt}; sections stay mounted
+const beeEls = new Map();       // b.id -> {card, zone}; live cards keep their node
+
+function beeBadges(b) {
+  const out = [$('span', 'bee-src', srcLabel(b))];
+  if (b.role === 'coordinator') out.unshift($('span', 'bee-src queen', '蜂后 · COORDINATOR'));
+  return out;
+}
+
+function beeFill(card, b, zone) {
+  // Patch text and handlers in place — never touch the svg or replace the node:
+  // that would restart the flutter keyframes on every 3 s poll.
+  const live = zone === 'working' && b.fresh && b.animated !== false;
+  const cls = 'bee-card ' + zone + (live ? ' bee-live' : '');
+  if (card.className !== cls) card.className = cls;   // className writes only on real change
+  card.onclick = () => openDrawer(b);
+  card.onkeydown = e => { if (e.key === 'Enter') openDrawer(b); };
+  card.style.setProperty('--bee', VC[b.kind] || FALLBACK[(b.id || '').length % FALLBACK.length]);
+  beeDeco(card, b.role === 'coordinator' || /queen|蜂后/i.test(b.name || ''),
+          zone === 'resting' && ['sleeping', 'idle'].includes(b.status));
+  const p = card._p;
+  p.name.textContent = b.name || '?';
+  p.badges.replaceChildren(...beeBadges(b));
+  p.status.textContent = [b.status, b.class && b.class !== b.status ? b.class : '',
+                        b.mode || ''].filter(Boolean).join(' · ');
+  p.model.textContent = b.model && b.model !== 'Model not reported' ? b.model
+    : (b.title || b.workspace_label || '');
+  p.model.title = p.model.textContent;
+  p.state.textContent = (b.fresh ? '' : '旧 · ') + (shortTime(b.observed_at) || '—');
+}
+
 function beeCard(b, zone) {
   // Wing flutter follows a fresh local observation only — a recorded board
   // 'working' (fresh:false / animated:false) never fakes a live heartbeat.
-  const live = zone === 'working' && b.fresh && b.animated !== false;
-  const card = $('article', 'bee-card ' + zone + (live ? ' working' : ''));
+  const card = $('article'), top = $('div', 'member-top'), info = $('div', 'member-info');
   card.tabIndex = 0;
-  card.style.setProperty('--bee', VC[b.kind] || FALLBACK[(b.id || '').length % FALLBACK.length]);
-  card.onclick = () => openDrawer(b);
-  card.onkeydown = e => { if (e.key === 'Enter') openDrawer(b); };
-  const top = $('div', 'member-top'), info = $('div', 'member-info');
-  info.append($('h3', '', b.name || '?'));
-  const badges = $('div');
-  if (b.role === 'coordinator') badges.append($('span', 'bee-src queen', '蜂后 · COORDINATOR'));
-  badges.append($('span', 'bee-src', srcLabel(b)));
-  info.append(badges);
-  info.append($('div', 'bee-status',
-    [b.status, b.class && b.class !== b.status ? b.class : '', b.mode || ''].filter(Boolean).join(' · ')));
-  const crowned = b.role === 'coordinator' || /queen|蜂后/i.test(b.name || '');
-  const sleeping = zone === 'resting' && ['sleeping', 'idle'].includes(b.status);
-  top.append(bee(crowned, sleeping), info);
-  const foot = $('div', 'member-foot'), left = $('span', 'model', b.model && b.model !== 'Model not reported' ? b.model : (b.title || b.workspace_label || ''));
-  left.title = left.textContent;
-  foot.append(left, $('span', 'state', (b.fresh ? '' : '旧 · ') + (shortTime(b.observed_at) || '—')));
+  card.setAttribute('data-bee', b.id || '');
+  card._p = { name: $('h3'), badges: $('div'), status: $('div', 'bee-status'),
+              model: $('span', 'model'), state: $('span', 'state') };
+  info.append(card._p.name, card._p.badges, card._p.status);
+  card._deco = bee();
+  top.append(card._deco.svg, info);
+  const foot = $('div', 'member-foot');
+  foot.append(card._p.model, card._p.state);
   card.append(top, foot);
+  beeFill(card, b, zone);
   return card;
 }
 
 function renderChambers(d) {
+  // Keyed patching, not a rebuild: keeping each bee's card node (and its svg)
+  // mounted preserves CSS animation phase across 3 s polls. Only a bee that is
+  // new, gone or moved between chambers ever gets a fresh/detached node.
   const groups = { working: [], attention: [], resting: [] };
   for (const b of d.bees || []) (groups[b.zone] || groups.resting).push(b);
-  const parts = [];
+  const host = document.getElementById('chambers'), seen = new Set(), order = [];
   for (const [zone, title] of CHAMBERS) {
-    if (!groups[zone].length) continue;
-    const sec = $('section', 'chamber'), head = $('div', 'chamber-head'), grid = $('div', 'bees');
-    head.append($('h3', '', title), $('span', 'cnt', String(groups[zone].length)));
+    const bees = groups[zone];
+    if (!bees.length) continue;
     // Crowned coordinators lead their chamber; the rest keep payload order.
-    groups[zone].sort((a, b) => (b.role === 'coordinator') - (a.role === 'coordinator'));
-    for (const b of groups[zone]) grid.append(beeCard(b, zone));
-    sec.append(head, grid);
-    parts.push(sec);
+    bees.sort((a, b) => (b.role === 'coordinator') - (a.role === 'coordinator'));
+    let ch = chamberEls.get(zone);
+    if (!ch) {
+      const sec = $('section', 'chamber'), head = $('div', 'chamber-head'), grid = $('div', 'bees');
+      const cnt = $('span', 'cnt');
+      head.append($('h3', '', title), cnt);
+      sec.append(head, grid);
+      chamberEls.set(zone, ch = { sec, grid, cnt });
+    }
+    ch.cnt.textContent = String(bees.length);
+    // Evict bees that left this chamber (or the hive) before reordering: a stale
+    // card sitting in a survivor's slot would force it through a DOM move —
+    // restarting its flutter animation and any focus it held — for nothing.
+    const staying = new Set();
+    for (const b of bees) {
+      const e = beeEls.get(b.id);
+      if (e && e.zone === zone) staying.add(e.card);
+    }
+    for (const c of [...ch.grid.children])
+      if (!staying.has(c)) c.remove();
+    bees.forEach((b, i) => {
+      let e = beeEls.get(b.id);
+      if (e && e.zone === zone) beeFill(e.card, b, zone);
+      else {
+        if (e) e.card.remove();            // moved chambers: fresh card, old node out
+        beeEls.set(b.id, e = { card: beeCard(b, zone), zone });
+      }
+      seen.add(b.id);
+      if (ch.grid.children[i] !== e.card)
+        ch.grid.insertBefore(e.card, ch.grid.children[i] || null);
+    });
+    while (ch.grid.children.length > bees.length) ch.grid.lastChild.remove();
+    order.push(ch.sec);
   }
-  if (!parts.length) parts.push($('div', 'empty', '蜂巢暂时是空的 — 还没有蜜蜂上线。'));
-  document.getElementById('chambers').replaceChildren(...parts);
+  for (const [zone, ch] of chamberEls)
+    if (!groups[zone].length) { ch.sec.remove(); chamberEls.delete(zone); }
+  for (const [id, e] of beeEls)
+    if (!seen.has(id)) { e.card.remove(); beeEls.delete(id); }
+  if (!order.length) order.push($('div', 'empty', '蜂巢暂时是空的 — 还没有蜜蜂上线。'));
+  order.forEach((sec, i) => {
+    if (host.children[i] !== sec) host.insertBefore(sec, host.children[i] || null);
+  });
+  while (host.children.length > order.length) host.lastChild.remove();
 }
 
 // ----- queen board progress strip ---------------------------------------------
@@ -631,6 +722,16 @@ function renderSecondary(d) {
 }
 
 async function refresh() {
+  if (DEMO) {                             // snapshot: no backend to check, run or stop
+    summary.textContent = 'Demo snapshot — no live backend';
+    for (const b of [recheck, document.getElementById('stop-btn')]) {
+      b.disabled = true; b.title = 'Demo snapshot — no live backend';
+    }
+    const pill = document.getElementById('console-pill');
+    pill.textContent = 'DEMO'; pill.className = 'pill demo';
+    if (!booted) { booted = true; view('swarm'); }
+    return;
+  }
   recheck.disabled = true; summary.textContent = 'Checking…';
   try {
     const r = await fetch('/api/status', { headers: { 'X-Wizard-Token': TOKEN } }), d = await r.json();
@@ -666,7 +767,9 @@ function row(s) {
   txt.append($('div', 'title', s.title), $('div', 'detail', s.detail)); txt.lastChild.title = s.detail;
   if (s.has_run) {
     const b = btn(busy === s.id ? 'Running…' : s.ok ? 'Run again' : 'Run', () => run(s.id), s.ok ? 'soft' : '');
-    b.disabled = busy !== null; act.append(b);
+    b.disabled = busy !== null || DEMO !== null;
+    if (DEMO) b.title = 'Demo snapshot — no live backend';
+    act.append(b);
   } else if (s.manual && s.ok) {
     act.append(btn(showCmd[s.id] ? 'Hide cmd' : 'Command', () => { showCmd[s.id] = !showCmd[s.id]; render(last); }, 'soft'));
   }
@@ -720,6 +823,49 @@ async function copy(text, b) {
   catch { const t = $('textarea'); t.value = text; document.body.append(t); t.select();
     document.execCommand('copy'); t.remove(); }
   b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500);
+}
+
+// ----- console stop (top-right, two-step) ------------------------------------
+let stopArmed = null;
+function resetStop() {
+  clearTimeout(stopArmed); stopArmed = null;
+  const b = document.getElementById('stop-btn');
+  b.textContent = 'Stop console'; b.classList.remove('confirm');
+}
+function stopNote(cls, text) {
+  const n = document.getElementById('stop-note');
+  n.className = 'dock ' + cls; n.textContent = text; n.hidden = false;
+}
+function consoleStopped() {
+  stopHive();
+  const p = document.getElementById('console-pill');
+  p.textContent = 'STOPPED'; p.className = 'pill live-paused';
+  for (const b of document.querySelectorAll('button')) b.disabled = true;
+  document.getElementById('stop-btn').textContent = 'Stopped';
+  stopNote('dock-calm', 'musehive stopped safely. You can close this tab. None of your agents were touched.');
+}
+async function stopConsole() {
+  const b = document.getElementById('stop-btn');
+  if (!stopArmed) {
+    b.textContent = 'Confirm stop?'; b.classList.add('confirm');
+    stopArmed = setTimeout(resetStop, 5000);   // arm for 5s, then fall back to the calm label
+    return;
+  }
+  resetStop(); b.disabled = true; b.textContent = 'Stopping…';
+  try {
+    const r = await fetch('/api/shutdown', { method: 'POST', headers: { 'X-Wizard-Token': TOKEN } });
+    if (r.status === 409) {
+      const d = await r.json().catch(() => ({}));
+      b.disabled = false; b.textContent = 'Stop console';
+      stopNote('dock-alert', d.error || 'a setup step is still running');
+      return;
+    }
+    if (!r.ok) throw new Error('stop failed (' + r.status + ')');
+    consoleStopped();
+  } catch (e) {
+    b.disabled = false; b.textContent = 'Stop console';
+    stopNote('dock-alert', 'Could not stop the console: ' + (e.message || e));
+  }
 }
 
 refresh();

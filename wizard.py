@@ -2,9 +2,10 @@
 """musehive v2: first-boot setup wizard for a computer joining the MuseOS agent swarm. Serves
 index.html on 127.0.0.1 only with a per-launch secret token, runs read-only checks, and serializes
 declared `run` commands from steps.toml."""
-import argparse, json, os, re, secrets, signal, subprocess, sys, threading, tomllib, urllib.request, webbrowser
+import argparse, fcntl, json, os, re, secrets, signal, subprocess, sys, threading, time, tomllib
+import urllib.error, urllib.request, webbrowser
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -189,7 +190,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local() or not self.authed(self.headers.get("X-Wizard-Token", "")):
             return self.reply(403, {"error": "runs start only from the authenticated wizard page"})
-        if not (m := re.fullmatch(r"/api/run/([^/?#]+)", urlsplit(self.path).path)):
+        path = urlsplit(self.path).path
+        if path == "/api/shutdown":
+            return self.stop_console()
+        if not (m := re.fullmatch(r"/api/run/([^/?#]+)", path)):
             return self.reply(404, {"error": "not found"})
         if (steps := self.steps()) is None:
             return
@@ -199,6 +203,8 @@ class Handler(BaseHTTPRequestHandler):
         if "run" not in step:
             return self.reply(400, {"error": f"step '{m[1]}' is manual: run its command yourself"})
         with self.server.lock:
+            if self.server.stopping:
+                return self.reply(409, {"error": "the console is stopping"})
             if self.server.active_run is not None:
                 return self.reply(409, {"error": f"step '{self.server.active_run}' is already running"})
             self.server.active_run = step["id"]
@@ -207,6 +213,21 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             with self.server.lock:
                 self.server.active_run = None
+
+    def stop_console(self):
+        """POST /api/shutdown: `stopping` lands under the same lock the run gate uses, so
+        no run can start once it is set; the shutdown thread also starts inside the lock,
+        so repeated calls see the flag and never spawn a second one. serve_forever() then
+        unwinds and the finally in main() runs (record forgotten, hive closed)."""
+        with self.server.lock:
+            if self.server.active_run is not None:
+                return self.reply(409, {"error": f"step '{self.server.active_run}' is still running; "
+                                                 f"wait for it to finish before stopping"})
+            if not self.server.stopping:
+                self.server.stopping = True
+                threading.Thread(target=self.server.shutdown, daemon=True).start()
+        self.reply(200, {"stopped": True})
+        self.wfile.flush()
 
     def sse(self, event, data):
         self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
@@ -244,7 +265,8 @@ def serve(steps_path, port=8765, profile="custom", hive=None):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.steps_path = Path(steps_path)
     server.profile = profile_meta(profile, server.steps_path)
-    server.active_run, server.lock, server.token = None, threading.Lock(), secrets.token_urlsafe(24)
+    server.active_run, server.stopping = None, False
+    server.lock, server.token = threading.Lock(), secrets.token_urlsafe(24)
     server.hive = hive
     return server
 
@@ -253,32 +275,139 @@ def state_path():
     base = xdg_base("XDG_STATE_HOME", Path.home() / ".local" / "state")
     return base / "musehive" / "server.json"
 
-def running(path=None):
-    """The record of a wizard that still answers with its token, or None (no record, dead pid, no answer)."""
+@contextmanager
+def record_lock(path=None):
+    """Cross-process lock guarding server.json (server.json.lock): held while reading
+    the record, checking pid liveness, dropping a stale record, probing it or writing
+    a new one — so a fresh console's record() can never be unlinked as 'stale' by a
+    concurrent --stop that had checked a dead pid first."""
+    path = path or state_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path.with_name(path.name + ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        rec = json.loads((path or state_path()).read_text(encoding="utf-8"))
-        os.kill(int(rec["pid"]), 0)
-        local = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # 127.0.0.1: never via a proxy
-        with local.open(rec["url"], timeout=2) as r:
-            return rec if r.status == 200 else None
-    except (OSError, ValueError, KeyError, TypeError):
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """This console answers on 127.0.0.1 only; a redirect can only lead elsewhere."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+def local_opener():
+    """127.0.0.1 calls only: never through a proxy, never following redirects."""
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
+
+def record_url(rec):
+    """(urlsplit, token) when rec['url'] is exactly the loopback URL record() writes —
+    http://127.0.0.1:<port>/?token=<t> — otherwise (None, None). Anything else is not
+    this console's record and is never probed."""
+    try:
+        u = urlsplit(str(rec.get("url", "")))
+        token = parse_qs(u.query).get("token", [""])[0]
+        if u.scheme == "http" and u.hostname == "127.0.0.1" and u.port is not None \
+                and u.path in ("", "/") and token:
+            return u, token
+    except (TypeError, ValueError):
+        pass
+    return None, None
+
+def running(path=None):
+    """The record of a wizard that still answers with its token, or None (no record,
+    dead pid, foreign URL, no verified answer)."""
+    path = path or state_path()
+    with record_lock(path):
+        try:
+            rec = json.loads(path.read_text(encoding="utf-8"))
+            os.kill(int(rec["pid"]), 0)
+            u, token = record_url(rec)
+            if u is None:
+                return None
+            with local_opener().open(f"http://127.0.0.1:{u.port}/?token={token}", timeout=2) as r:
+                return rec if r.status == 200 else None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
 
 def record(server, mode, path=None):
     path = path or state_path()
     url = f"http://127.0.0.1:{server.server_address[1]}/?token={server.token}"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump({"pid": os.getpid(), "url": url, "mode": mode}, f)
+    with record_lock(path):
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(), "url": url, "mode": mode}, f)
     return url
 
 def forget(path=None):
     """Remove the record only while it is still this process's own."""
     path = path or state_path()
-    with suppress(OSError, ValueError):
+    with suppress(OSError, ValueError), record_lock(path):
         if json.loads(path.read_text(encoding="utf-8")).get("pid") == os.getpid():
             path.unlink()
+
+def stop_running(path=None):
+    """`musehive --stop`: ask the recorded wizard to stop through its own authenticated
+    API. Nothing on the machine is ever signaled: an older musehive that cannot answer
+    /api/shutdown is named, and any inconclusive answer exits non-zero instead of
+    guessing — 'not running' is only said for a dead pid or a missing record. The
+    record lock is held for the whole read-check-probe sequence so a new console's
+    record() can never be unlinked here as stale."""
+    path = path or state_path()
+    with record_lock(path):
+        try:
+            rec = json.loads(path.read_text(encoding="utf-8"))
+            pid = int(rec["pid"])
+        except FileNotFoundError:
+            print("musehive is not running")
+            return
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            sys.exit(f"musehive --stop: cannot read {path} ({e}); "
+                     "remove it yourself once no console runs")
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            path.unlink(missing_ok=True)                # the recorded pid is dead: stale record
+            print("musehive is not running")
+            return
+        except OSError:
+            pass                                        # alive or undecidable: the probe decides
+        u, token = record_url(rec)
+        if u is None:
+            sys.exit(f"musehive --stop: {path} holds no musehive loopback URL and pid "
+                     f"{pid} is alive; not touching it")
+        local = local_opener()
+        try:
+            local.open(f"http://127.0.0.1:{u.port}/?token={token}", timeout=2).close()
+        except OSError as e:
+            sys.exit(f"musehive --stop: pid {pid} is alive but does not answer as this "
+                     f"console's musehive ({e}); not touching it")
+        req = urllib.request.Request(f"http://127.0.0.1:{u.port}/api/shutdown", method="POST",
+                                     headers={"X-Wizard-Token": token})
+        try:
+            local.open(req, timeout=5).close()
+        except urllib.error.HTTPError as e:
+            if e.code == 409:
+                with suppress(ValueError, KeyError):
+                    sys.exit(json.loads(e.read())["error"])
+                sys.exit("a setup step is still running")
+            if e.code == 404:
+                sys.exit("this musehive is too old to stop itself; "
+                         "Ctrl+C it or stop it manually")
+            sys.exit(f"stop result unknown (HTTP {e.code}); pid {pid} may still be running")
+        except OSError:
+            sys.exit(f"stop result unknown; pid {pid} may still be running")
+    # The lock is released before the wait: the dying console's own forget() needs it
+    # to finish unwinding.
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            break
+        time.sleep(0.05)
+    else:
+        sys.exit(f"musehive did not stop within 5s (pid {pid})")
+    print(f"musehive stopped (pid {pid})")
 
 def open_browser(url, no_open):
     if not no_open and (sys.platform == "darwin" or any(
@@ -294,6 +423,8 @@ def main(argv=None):
     ap.add_argument("--port", type=int, default=8765, help="port to try first (default 8765)")
     ap.add_argument("--no-open", action="store_true", help="do not open a browser")
     ap.add_argument("--new", action="store_true", help="start another wizard even if one is running")
+    ap.add_argument("--stop", action="store_true",
+                    help="stop the running console and exit (never touches an agent)")
     ap.add_argument("--steps", default=None, help="checklist TOML; wins over --profile")
     ap.add_argument("--profile", choices=("auto", "lite", "full"), default="auto",
                     help="setup profile (default auto: the external Full MuseOS checklist only "
@@ -302,6 +433,8 @@ def main(argv=None):
     roster.add_argument("--roster", help="read-only session JSON file or directory")
     roster.add_argument("--demo", action="store_true", help="show a clearly labeled example swarm")
     args = ap.parse_args(argv)
+    if args.stop:
+        return stop_running()
     steps_path, profile = resolve_steps(args.steps, args.profile)
     try:
         load_steps(steps_path)

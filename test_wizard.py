@@ -1,11 +1,14 @@
 """Tests for wizard.py: run with `python3 -m unittest test_wizard.py`. Nothing here touches ~."""
-import json, os, re, shutil, subprocess, tempfile, threading, time, unittest, urllib.error, urllib.request
+import json, os, re, shutil, subprocess, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import wizard
 from unittest.mock import patch
 
 REPO = Path(wizard.__file__).resolve().parent
+sys.path.insert(0, str(REPO / "tools"))
+import make_demo                                  # the shared demo-snapshot gate
 LITE = REPO / "steps.toml"
 SKILL_NAMES = ("swarm-hive", "queen", "secretary", "planner", "handoff",
                "devin-swarm", "swarm-config", "swarm-quota")
@@ -563,27 +566,423 @@ class ExternalProfileTest(unittest.TestCase):
         self.assertEqual(e.exception.code, 400)
 
 
+class ShutdownApiTest(unittest.TestCase):
+    """POST /api/shutdown: same token+Host guards as a run, 409 while a step is in
+    flight, and after answering 200 the server unwinds itself."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.env = patch.dict("os.environ", {"XDG_STATE_HOME": self.dir.name})
+        self.env.start()
+        self.steps = Path(self.dir.name) / "steps.toml"
+        self.steps.write_text(TINY)
+        self.srv = wizard.serve(self.steps, port=0)
+        self.url = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        self.thread = threading.Thread(target=self.srv.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.dir.cleanup)
+        self.addCleanup(self.env.stop)
+        self.addCleanup(lambda: (self.srv.shutdown(), self.srv.server_close(),
+                                 self.thread.join(timeout=5)))
+
+    def stop(self, token=True, host=None):
+        hdrs = {}
+        if token is True:
+            hdrs["X-Wizard-Token"] = self.srv.token
+        elif token:
+            hdrs["X-Wizard-Token"] = token
+        if host:
+            hdrs["Host"] = host
+        req = urllib.request.Request(self.url + "/api/shutdown", method="POST", headers=hdrs)
+        return urllib.request.urlopen(req, timeout=5)
+
+    def alive(self):
+        req = urllib.request.Request(self.url + "/api/status",
+                                     headers={"X-Wizard-Token": self.srv.token})
+        return json.loads(urllib.request.urlopen(req, timeout=5).read())
+
+    def test_shutdown_needs_token_and_local_host(self):
+        for token in (False, "bad"):
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                self.stop(token=token)
+            self.assertEqual(e.exception.code, 403)
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.stop(host="anywhere.example")
+        self.assertEqual(e.exception.code, 403)
+        self.assertTrue(self.thread.is_alive())
+        self.alive()                                    # still serving after every refusal
+
+    def test_shutdown_refused_while_a_step_runs(self):
+        t = threading.Thread(target=lambda: post(self.url, self.srv.token, "/api/run/slow"))
+        t.start()
+        deadline = time.monotonic() + 5
+        while self.srv.active_run != "slow" and time.monotonic() < deadline:
+            time.sleep(0.01)
+        try:
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                self.stop()
+            self.assertEqual(e.exception.code, 409)
+            self.assertIn("still running", e.exception.read().decode())
+        finally:
+            t.join(timeout=10)
+        self.assertTrue(self.thread.is_alive())         # the run finished; server stays up
+        self.alive()
+
+    def test_shutdown_answers_then_the_server_exits(self):
+        with self.stop() as r:
+            self.assertEqual(json.loads(r.read()), {"stopped": True})
+        self.thread.join(5)
+        self.assertFalse(self.thread.is_alive())
+        self.srv.server_close()                 # serve_forever's exit does not free the
+        with self.assertRaises(OSError):        # listen socket; `with server` does on main()
+            self.alive()
+
+    def test_repeated_shutdown_starts_shutdown_once(self):
+        """A second /api/shutdown sees `stopping` under the lock: still 200, but the
+        shutdown thread is never spawned twice."""
+        calls = []
+        with patch.object(self.srv, "shutdown", lambda: calls.append(1)):
+            for _ in range(2):
+                with self.stop() as r:
+                    self.assertEqual(json.loads(r.read()), {"stopped": True})
+            time.sleep(0.2)                     # let the daemon thread run
+            self.assertEqual(calls, [1])
+            self.assertTrue(self.srv.stopping)
+
+    def test_shutdown_and_a_run_collide_exactly_one_wins(self):
+        """A run and a stop racing on the same lock can never both proceed: either the
+        run holds active_run and the stop gets 409, or stopping lands first and the run
+        gets 409 (or its connection dies with the server)."""
+        results = {}
+
+        def do_run():
+            req = urllib.request.Request(self.url + "/api/run/slow", method="POST",
+                                         headers={"X-Wizard-Token": self.srv.token})
+            try:
+                urllib.request.urlopen(req, timeout=10).read()
+                results["run"] = 200
+            except urllib.error.HTTPError as e:
+                results["run"] = e.code
+            except OSError:
+                results["run"] = "lost"         # the server died before answering
+
+        def do_stop():
+            try:
+                self.stop()
+                results["stop"] = 200
+            except urllib.error.HTTPError as e:
+                results["stop"] = e.code
+            except OSError:
+                results["stop"] = "lost"
+
+        gate = threading.Barrier(2)
+        ts = [threading.Thread(target=lambda f=f: (gate.wait(), f()), daemon=True)
+              for f in (do_run, do_stop)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join(15)
+        if results.get("stop") == 200:
+            self.assertIn(results["run"], (409, "lost"))
+            self.assertTrue(self.srv.stopping)
+        else:
+            self.assertEqual((results["run"], results["stop"]), (200, 409))
+            self.assertFalse(self.srv.stopping)
+
+    def test_page_carries_the_stop_button(self):
+        body = urllib.request.urlopen(f"{self.url}/?token={self.srv.token}").read().decode()
+        self.assertIn('id="stop-btn"', body)
+        self.assertIn('id="console-pill"', body)
+        self.assertIn("/api/shutdown", body)
+
+
+class StopCliTest(unittest.TestCase):
+    """`musehive --stop`: idempotent when nothing runs, stale records cleaned only for
+    dead pids, and a foreign live pid is never signaled."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.env = patch.dict("os.environ", {"XDG_STATE_HOME": self.dir.name})
+        self.env.start()
+        self.steps = Path(self.dir.name) / "steps.toml"
+        self.steps.write_text(TINY)
+        self.procs = []
+        self.addCleanup(self.dir.cleanup)
+        self.addCleanup(self.env.stop)
+        self.addCleanup(self.stop_procs)
+
+    def stop_procs(self):
+        for p in self.procs:
+            if p.poll() is None:
+                p.terminate()
+        for p in self.procs:
+            try:
+                p.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                p.kill()
+
+    def spawn_console(self, steps=None, extra=()):
+        """A real `wizard.py` subprocess on a random port; a reaper thread keeps its
+        exit visible to os.kill(pid, 0) instead of lingering as a zombie."""
+        env = dict(os.environ, XDG_STATE_HOME=self.dir.name, PYTHONDONTWRITEBYTECODE="1")
+        p = subprocess.Popen([sys.executable, str(REPO / "wizard.py"), "--no-open",
+                              "--steps", str(steps or self.steps), "--port", "0", *extra],
+                             env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.procs.append(p)
+        threading.Thread(target=p.wait, daemon=True).start()
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if (rec := wizard.running()) is not None:
+                return p, rec
+            if p.poll() is not None:
+                self.fail(f"wizard exited early: {p.stdout.read()}")
+            time.sleep(0.05)
+        self.fail("the spawned console never recorded itself")
+
+    def record(self, pid, url, mode=None):
+        path = wizard.state_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"pid": pid, "url": url, "mode": mode or {}}))
+        return path
+
+    def no_signal_spy(self):
+        """Patches os.kill: liveness probes (sig 0) pass through; any real signal is
+        recorded instead of delivered — --stop must never send one."""
+        sent, real = [], os.kill
+        def spy(pid, sig=0):
+            if sig:
+                sent.append((pid, sig))
+                return None
+            return real(pid, sig)
+        return sent, patch.object(wizard.os, "kill", spy)
+
+    def fake_console(self, post):
+        """A pretend console for --stop: GET answers 200 (the token probe passes);
+        POST /api/shutdown does what `post` says ("404" or "hang")."""
+        import http.server
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"ok")
+            def do_POST(self):
+                if post == "404":
+                    self.send_response(404)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                else:                                   # "hang": never answers in time
+                    time.sleep(30)
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(lambda: (srv.shutdown(), srv.server_close()))
+        return f"http://127.0.0.1:{srv.server_address[1]}/?token=t"
+
+    def test_stop_when_nothing_is_running(self):
+        with patch("builtins.print") as out:
+            self.assertIsNone(wizard.main(["--stop"]))
+        self.assertIn("musehive is not running", out.call_args[0][0])
+
+    def test_stop_removes_only_a_dead_pid_record(self):
+        path = wizard.state_path()
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"pid": 2**22 + 12345,
+                                    "url": "http://127.0.0.1:1/?token=x", "mode": {}}))
+        with patch("builtins.print"):
+            wizard.main(["--stop"])
+        self.assertFalse(path.exists(), "a dead pid's record is stale and gets removed")
+
+    def test_stop_never_signals_a_foreign_live_pid(self):
+        proc = subprocess.Popen(["sleep", "30"])
+        self.procs.append(proc)
+        path = self.record(proc.pid, "http://127.0.0.1:1/?token=x")
+        sent, spy = self.no_signal_spy()
+        with spy, self.assertRaises(SystemExit) as e:
+            wizard.main(["--stop"])
+        self.assertIn(str(proc.pid), str(e.exception.code),
+                      "a live pid is never called 'not running' — it exits non-zero")
+        self.assertIn("does not answer", str(e.exception.code))
+        self.assertEqual(sent, [], "a live foreign pid must never be signaled")
+        self.assertIsNone(proc.poll())
+        self.assertTrue(path.exists(), "a live pid's record is kept")
+
+    def test_stop_on_unreadable_record_exits(self):
+        path = wizard.state_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("not json")
+        with patch("builtins.print") as out, self.assertRaises(SystemExit) as e:
+            wizard.main(["--stop"])
+        self.assertIn("cannot read", str(e.exception.code))
+        self.assertFalse(out.called, "an unreadable record is never called 'not running'")
+
+    def test_stop_on_foreign_url_record_exits(self):
+        proc = subprocess.Popen(["sleep", "30"])
+        self.procs.append(proc)
+        path = self.record(proc.pid, "http://evil.example.com/x?token=y")
+        sent, spy = self.no_signal_spy()
+        with spy, self.assertRaises(SystemExit) as e:
+            wizard.main(["--stop"])
+        self.assertIn("loopback", str(e.exception.code))
+        self.assertEqual(sent, [])
+        self.assertIsNone(proc.poll())
+        self.assertTrue(path.exists())
+
+    def test_stop_on_404_names_an_old_musehive_without_signaling(self):
+        """An older musehive has no /api/shutdown: its 404 proves the pid, yet it must
+        NOT be signaled mid-install — --stop names it and exits non-zero."""
+        url = self.fake_console("404")
+        self.record(os.getpid(), url)               # a live pid that answers like a console
+        sent, spy = self.no_signal_spy()
+        with spy, self.assertRaises(SystemExit) as e:
+            wizard.main(["--stop"])
+        self.assertIn("too old to stop itself", str(e.exception.code))
+        self.assertEqual(sent, [], "no signal on a 404")
+
+    def test_stop_on_post_timeout_reports_unknown_without_signaling(self):
+        """A POST that never comes back leaves the outcome unknown: non-zero exit and
+        still no signal — the pid may still be running."""
+        url = self.fake_console("hang")
+        self.record(os.getpid(), url)
+        sent, spy = self.no_signal_spy()
+        with spy, self.assertRaises(SystemExit) as e:
+            wizard.main(["--stop"])
+        self.assertIn("stop result unknown", str(e.exception.code))
+        self.assertEqual(sent, [], "no signal on a timeout")
+
+    def test_stop_cannot_clobber_a_new_record(self):
+        """--stop's stale-record check and unlink run under server.json.lock: a new
+        console's record() waits its turn instead of being unlinked as 'stale'."""
+        dead = 2**22 + 12345
+        path = self.record(dead, "http://127.0.0.1:1/?token=x")
+        srv = wizard.serve(self.steps, port=0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(lambda: (srv.shutdown(), srv.server_close()))
+
+        entered, release = threading.Event(), threading.Event()
+        real_kill = os.kill
+        def hooked(pid, sig=0):
+            if sig == 0 and pid == dead:            # --stop's dead-pid check, mid-lock
+                entered.set()
+                release.wait(15)
+            return real_kill(pid, sig)
+
+        recorded = []
+        with patch.object(wizard.os, "kill", hooked):
+            stopper = threading.Thread(target=lambda:
+                                       wizard.main(["--stop"]), daemon=True)
+            stopper.start()
+            self.assertTrue(entered.wait(5), "--stop never checked the stale pid")
+            writer = threading.Thread(
+                target=lambda: recorded.append(wizard.record(srv, {"api_version": 1})),
+                daemon=True)
+            writer.start()
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline and writer.is_alive():
+                self.assertEqual(json.loads(path.read_text())["pid"], dead,
+                                 "record() must wait on the lock, not write under it")
+                time.sleep(0.02)
+            self.assertTrue(writer.is_alive(), "record() did not wait on the lock")
+            release.set()
+            stopper.join(10)
+            writer.join(10)
+        self.assertEqual(recorded, [json.loads(path.read_text())["url"]],
+                         "the new record() must survive --stop's stale cleanup")
+        self.assertEqual(json.loads(path.read_text())["pid"], os.getpid())
+
+    def test_stop_halts_a_running_console(self):
+        proc, rec = self.spawn_console()
+        with patch("builtins.print") as out:
+            self.assertIsNone(wizard.main(["--stop"]))
+        self.assertIn(f"musehive stopped (pid {proc.pid})", out.call_args[0][0])
+        self.assertEqual(proc.wait(timeout=10), 0)
+        self.assertFalse(wizard.state_path().exists())
+
+    def test_stop_reports_a_step_in_flight(self):
+        slow = Path(self.dir.name) / "slow.toml"
+        slow.write_text('steps = [{id = "slow", group = "B", title = "Slow",'
+                        ' check = "exit 1", run = "sleep 5; echo done", timeout = 10}]\n')
+        proc, rec = self.spawn_console(slow)
+        u = urlsplit(rec["url"])
+        tok = parse_qs(u.query)["token"][0]
+        base = f"http://127.0.0.1:{u.port}"
+        t = threading.Thread(target=lambda: post(base, tok, "/api/run/slow"), daemon=True)
+        t.start()
+        time.sleep(0.5)                     # ample time for the run to hold the lock
+        try:
+            with self.assertRaises(SystemExit) as e:
+                wizard.main(["--stop"])
+            self.assertIn("still running", str(e.exception.code))
+            self.assertIsNone(proc.poll(), "a refused stop must not kill the console")
+        finally:
+            t.join(timeout=10)
+
+    def test_demo_console_serves_a_demo_hive(self):
+        """`wizard.py --demo --no-open` prints its tokenized URL, records a demo
+        mode, serves a clearly labeled demo hive, and dies on SIGTERM."""
+        proc, rec = self.spawn_console(extra=("--demo",))
+        line = proc.stdout.readline()
+        self.assertIn("http://127.0.0.1:", line)
+        self.assertIn("token=", line)
+        self.assertTrue(rec["mode"]["demo"])
+        u = urlsplit(rec["url"])
+        tok = parse_qs(u.query)["token"][0]
+        d = {}
+        for _ in range(40):     # demo lanes land asynchronously; wait for pane bees
+            d = get_json(f"http://127.0.0.1:{u.port}", tok, "/api/hive")
+            if any(b["id"].startswith("pane-") for b in d["bees"]):
+                break
+            time.sleep(0.05)
+        self.assertEqual(d["mode"], "demo")
+        self.assertTrue(any(b["id"].startswith("pane-") for b in d["bees"]))
+        proc.terminate()
+        proc.wait(timeout=10)
+        self.assertIsNotNone(proc.returncode)
+
+
+class DemoSnapshotTest(unittest.TestCase):
+    """docs/demo/index.html: the checked-in static snapshot stays self-contained and
+    clean — gated by the same validate_demo_html() make_demo writes it under."""
+
+    def test_demo_static_snapshot(self):
+        page = REPO / "docs" / "demo" / "index.html"
+        self.assertTrue(page.is_file(), "missing — regenerate with `make demo`")
+        text = page.read_text(encoding="utf-8")
+        self.assertIn("const DEMO_JSON = ", text)         # embedded before the main script
+        self.assertIn("Demo cockpit", text)               # demo <title>
+        self.assertIn("DEMO", text)                       # the top-bar badge
+        self.assertTrue(text.rstrip().endswith("</html>"))
+        d = make_demo.validate_demo_html(text)
+        self.assertEqual(d.get("mode"), "demo")
+        self.assertTrue(d.get("bees"), "the snapshot must carry the demo hive bees")
+
+    def test_validator_rejects_tampered_snapshots(self):
+        text = (REPO / "docs" / "demo" / "index.html").read_text(encoding="utf-8")
+        tampered = [text.replace('"mode":"demo","needs_you"', '"mode":"live","needs_you"'),
+                    text.replace('{"bees"', '{"sneak":1,"bees"', 1),
+                    text.replace("</html>", "musetee" + "/other-repo</html>"),
+                    text.split("const DEMO_JSON = ", 1)[0]]
+        for bad in tampered:
+            with self.subTest(), self.assertRaises(SystemExit):
+                make_demo.validate_demo_html(bad)
+
+
 class PrivateRefScanTest(unittest.TestCase):
     """Tracked files stay free of private repo names, machine names and personal paths.
 
-    The patterns cover classes of leak - sibling repositories of the public
-    account, personal path shapes, the private companion checkouts - so this
-    test source stays publishable without embedding real hostnames or private
-    repository literals."""
+    The canonical pattern list lives in tools/make_demo.py — the same publication
+    gate the demo snapshot is generated with — so this test and the generator can
+    never drift. The patterns cover classes of leak (sibling repositories of the
+    public account, personal path shapes, the private companion checkouts) so this
+    test source stays publishable without embedding real literals."""
 
-    PRIVATE_PATTERNS = (
-        r"musetee[/](?!musehive(?:[^a-z0-9-]|$))",          # only musehive itself is public
-        r"agent[-_]?memory",                              # private notes repository
-        r"agent[-_]?console[-_]?dev",                     # private companion repository
-        r"museos[-_]?config",                             # private machine-config repository
-        r"/home/[^/\s'\"]+/(?:projects|tools|worktrees)/",  # personal absolute paths
-        r"~/(?:projects|worktrees)/",                     # home-relative personal paths
-        r"projects[/]tools/",                             # private tools-checkout path
-    )
+    PRIVATE_PATTERNS = make_demo.PRIVATE_PATTERNS
 
     @classmethod
     def hits(cls, blob):
-        return [p for p in cls.PRIVATE_PATTERNS if re.search(p.encode(), blob)]
+        return make_demo.scan_hits(blob)
 
     def test_patterns_fire_on_synthetic_leaks(self):
         """The patterns must actually catch leaks: proven on synthetic samples built
