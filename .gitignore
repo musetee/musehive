@@ -1,0 +1,5 @@
+__pycache__/
+musehive-*.tar.gz
+*.pyc
+node_modules/
+.env

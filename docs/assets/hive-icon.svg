@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" role="img" aria-labelledby="title desc">
+  <title id="title">musehive</title>
+  <desc id="desc">Seven pixel honeycomb cells in honey gold and lime, with a small pixel bee.</desc>
+  <rect width="160" height="160" rx="28" fill="#101311"/>
+  <defs>
+    <path id="cell" d="M-8-18H8v4h6v6h4V8h-4v6H8v4H-8v-4h-6V8h-4V-8h4v-6h6z"/>
+  </defs>
+  <g shape-rendering="crispEdges">
+    <g fill="#1e251b" stroke="#e8cd70" stroke-width="3">
+      <use href="#cell" x="72" y="40"/>
+      <use href="#cell" x="38" y="60"/>
+      <use href="#cell" x="106" y="60"/>
+      <use href="#cell" x="38" y="100"/>
+      <use href="#cell" x="106" y="100"/>
+      <use href="#cell" x="72" y="120"/>
+    </g>
+    <use href="#cell" x="72" y="80" fill="#dfed96"/>
+    <path d="M66 74h12v12H66z" fill="#101311"/>
+    <g transform="translate(99 0) scale(1.5)">
+      <g fill="#b8c9c5"><path d="M16 17v-6h3V8h5v6h-3v5z"/><path d="M24 18v-5h3v-3h5v6h-4v4z"/></g>
+      <path fill="#090e0b" d="M10 18h5v-3h11v3h6v4h3v10h-4v4H15v-3h-5z"/>
+      <path fill="#e8cd70" d="M12 20h5v-3h7v3h6v4h3v6h-4v4H16v-3h-4z"/>
+      <path fill="#090e0b" d="M21 18h3v16h-3zM28 21h3v11h-3zM13 23h3v3h-3zM7 25h5v3H7zM16 34h3v3h-3zM25 34h3v3h-3z"/>
+      <path fill="#fff" opacity=".55" d="M13 20h5v2h-5zM18 18h3v2h-3z"/>
+    </g>
+    <path d="M132 112h4v4h-4zM140 124h6v6h-6zM126 136h4v4h-4z" fill="#dfed96" opacity=".6"/>
+  </g>
+</svg>

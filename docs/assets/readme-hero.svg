@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-labelledby="title desc">
+  <title id="title">musehive — A home for your agent swarm.</title>
+  <desc id="desc">A dark, pixel-inspired banner with a honeycomb hive and a tiny bee. Set up your computer. See your swarm. Stay in control. Python 3.11+, zero dependencies, local-first.</desc>
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#dfed96" stroke-opacity=".04"/></pattern>
+    <path id="cell" d="M-8-18H8v4h6v6h4V8h-4v6H8v4H-8v-4h-6V8h-4V-8h4v-6h6z"/>
+  </defs>
+  <rect width="1200" height="400" rx="20" fill="#101311"/>
+  <rect width="1200" height="400" rx="20" fill="url(#grid)"/>
+  <path d="M816 0v400M0 324h1200" stroke="#30382b"/>
+  <path d="M816 0h384v400H816z" fill="#dfed96" opacity=".025"/>
+  <g font-family="ui-monospace, SFMono-Regular, Consolas, monospace">
+    <text x="56" y="53" fill="#a2aba2" font-size="13" letter-spacing="3">LOCAL AGENT SWARM CONSOLE</text>
+    <text x="50" y="160" fill="#f1f3ec" font-size="96" font-weight="700" letter-spacing="-7">muse<tspan fill="#dfed96">hive</tspan><tspan fill="#e8cd70">.</tspan></text>
+    <text x="56" y="219" fill="#f1f3ec" font-size="29" letter-spacing="-1">A home for your agent swarm.</text>
+    <text x="56" y="270" fill="#a2aba2" font-size="17">Set up your computer. See your swarm. Stay in control.</text>
+    <g font-size="13" fill="#c5cec0" letter-spacing="1">
+      <text x="76" y="368">PYTHON 3.11+</text>
+      <text x="354" y="368">ZERO DEPENDENCIES</text>
+      <text x="708" y="368">LOCAL-FIRST</text>
+    </g>
+  </g>
+  <g fill="#dfed96" shape-rendering="crispEdges"><path d="M56 358h8v8h-8zM334 358h8v8h-8zM688 358h8v8h-8z"/></g>
+  <g transform="translate(854 24) scale(1.9)" shape-rendering="crispEdges">
+    <g fill="#1e251b" stroke="#e8cd70" stroke-width="3">
+      <use href="#cell" x="72" y="40"/>
+      <use href="#cell" x="38" y="60"/>
+      <use href="#cell" x="106" y="60"/>
+      <use href="#cell" x="38" y="100"/>
+      <use href="#cell" x="106" y="100"/>
+      <use href="#cell" x="72" y="120"/>
+    </g>
+    <use href="#cell" x="72" y="80" fill="#dfed96"/>
+    <path d="M66 74h12v12H66z" fill="#101311"/>
+    <g transform="translate(99 0) scale(1.5)">
+      <g fill="#b8c9c5"><path d="M16 17v-6h3V8h5v6h-3v5z"/><path d="M24 18v-5h3v-3h5v6h-4v4z"/></g>
+      <path fill="#090e0b" d="M10 18h5v-3h11v3h6v4h3v10h-4v4H15v-3h-5z"/>
+      <path fill="#e8cd70" d="M12 20h5v-3h7v3h6v4h3v6h-4v4H16v-3h-4z"/>
+      <path fill="#090e0b" d="M21 18h3v16h-3zM28 21h3v11h-3zM13 23h3v3h-3zM7 25h5v3H7zM16 34h3v3h-3zM25 34h3v3h-3z"/>
+      <path fill="#fff" opacity=".55" d="M13 20h5v2h-5zM18 18h3v2h-3z"/>
+    </g>
+    <path d="M132 112h4v4h-4zM140 124h6v6h-6zM126 136h4v4h-4z" fill="#dfed96" opacity=".6"/>
+  </g>
+</svg>

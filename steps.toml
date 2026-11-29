@@ -1,0 +1,150 @@
+# The checklist the wizard shows, top to bottom.
+# Each [[steps]] has: id, group, title, check, and EITHER run OR manual; timeout is optional.
+#   check   - a read-only shell command; exit code 0 means ready (always given 10 s).
+#   run     - a shell command the "Run" button may start (it gets `timeout` seconds, default 10).
+#   manual  - a command shown with a "Copy" button for you to run in your own terminal.
+#
+# This bundled file is the "Swarm Lite" profile: the smallest public setup that gives a
+# computer one agent CLI, the swarm skills pack and the `musehive` command. A machine's
+# larger "Full MuseOS" checklist lives outside this repository; see README.md
+# (--profile, $MUSEHIVE_FULL_STEPS, ~/.config/museos/musehive-steps.toml,
+# ~/.config/musehive/profile.toml).
+
+# ---------- 1. Prerequisites ----------
+[[steps]]
+id = "python"
+group = "1. Prerequisites"
+title = "Python 3.11 or newer"
+check = 'python3 -c "import sys; assert sys.version_info >= (3, 11), sys.version; print(sys.version.split()[0])"'
+manual = 'sudo apt install -y python3    # macOS: brew install python'
+
+[[steps]]
+id = "git"
+group = "1. Prerequisites"
+title = "git installed"
+check = 'git --version'
+manual = 'sudo apt install -y git    # macOS: xcode-select --install'
+
+# ---------- 2. Agent CLI ----------
+# One supported agent CLI is enough; never install more than you use.
+[[steps]]
+id = "agent-cli"
+group = "2. Agent CLI"
+title = "One agent CLI installed (any of claude, codex, devin)"
+check = '''
+for cli in claude codex devin; do
+  if command -v "$cli" >/dev/null 2>&1; then
+    v=$("$cli" --version 2>/dev/null | head -n 1)
+    echo "$cli ${v:-installed}"
+    exit 0
+  fi
+done
+echo "no supported agent CLI on PATH (need one of: claude, codex, devin)"
+exit 1
+'''
+manual = 'curl -fsSL https://claude.ai/install.sh | bash    # Claude Code; or: curl -fsSL https://chatgpt.com/codex/install.sh | sh   # Codex; or: curl -fsSL https://cli.devin.ai/install.sh | bash   # Devin'
+
+# ---------- 3. Swarm skills ----------
+[[steps]]
+id = "swarm-skills"
+group = "3. Swarm skills"
+title = "Swarm skills pack complete in one client's skills folder"
+check = '''
+need="swarm-hive queen secretary planner handoff devin-swarm swarm-config swarm-quota"
+best=0
+for c in "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.config/devin/skills"; do
+  [ -d "$c" ] || continue
+  n=0
+  for s in $need; do [ -s "$c/$s/SKILL.md" ] && n=$((n + 1)); done
+  [ "$n" -gt "$best" ] && best=$n
+  if [ "$n" -eq 8 ]; then echo "swarm pack complete in $c"; exit 0; fi
+done
+echo "swarm pack incomplete: best client skills folder has $best/8"
+exit 1
+'''
+run = '''
+set -eu
+SRC=${MUSEHIVE_SKILLS_DIR:-}
+if [ -z "$SRC" ] || [ ! -d "$SRC" ]; then
+  echo "No local swarm skills pack found."
+  echo "Clone your skills repository, then re-run with MUSEHIVE_SKILLS_DIR=/path/to/skills"
+  exit 1
+fi
+need="swarm-hive queen secretary planner handoff devin-swarm swarm-config swarm-quota"
+for s in $need; do
+  [ -s "$SRC/$s/SKILL.md" ] || { echo "missing or empty SKILL.md in $SRC/$s"; exit 1; }
+done
+src_real=$(CDPATH='' cd -- "$SRC" && pwd -P)
+
+# Stage into a temp dir inside the target, verify the copy, then swap it in -
+# a failed copy leaves the previous skill untouched, and the source is never removed.
+install_skill() {
+  s=$1 c=$2 c_real=$3
+  src_s=$(CDPATH='' cd -- "$SRC/$s" && pwd -P)
+  dst=$c/$s
+  dst_s=$c_real/$s
+  [ -d "$dst" ] && dst_s=$(CDPATH='' cd -- "$dst" && pwd -P)
+  case $dst_s in
+    "$src_s") echo "skip $dst (already the source)"; return 0 ;;
+    "$src_s"/*) echo "refusing: $dst resolves inside the source skill" >&2; return 1 ;;
+  esac
+  case $src_s in
+    "$dst_s"/*) echo "refusing: the source of $s lives inside $dst" >&2; return 1 ;;
+  esac
+  tmp=$(mktemp -d "$c/.musehive-install.XXXXXX")
+  if ! cp -R "$src_s" "$tmp/$s" || ! cmp -s "$src_s/SKILL.md" "$tmp/$s/SKILL.md"; then
+    rm -rf "$tmp"
+    echo "copy of $s failed - $dst left untouched" >&2
+    return 1
+  fi
+  if [ -e "$dst" ] || [ -L "$dst" ]; then
+    mv "$dst" "$tmp/prev" || { rm -rf "$tmp"; echo "cannot move aside $dst" >&2; return 1; }
+  fi
+  if mv "$tmp/$s" "$dst"; then
+    rm -rf "$tmp"
+  else
+    if [ -e "$tmp/prev" ]; then mv -f "$tmp/prev" "$dst" || true; fi
+    rm -rf "$tmp"
+    echo "install of $s failed - previous copy restored" >&2
+    return 1
+  fi
+}
+
+installed=0
+for c in "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.config/devin/skills"; do
+  [ -d "$c" ] || { echo "skip $c (not present)"; continue; }
+  c_real=$(CDPATH='' cd -- "$c" && pwd -P)
+  case $c_real in
+    "$src_real")
+      echo "$c is the source pack itself - already complete"
+      installed=$((installed + 1))
+      continue ;;
+    "$src_real"/*) echo "refusing: $c resolves inside the source pack" >&2; exit 1 ;;
+  esac
+  for s in $need; do
+    install_skill "$s" "$c" "$c_real"
+  done
+  installed=$((installed + 1))
+  echo "installed swarm pack into $c"
+done
+[ "$installed" -gt 0 ] || { echo "no client skills folder exists yet - install an agent CLI first"; exit 1; }
+'''
+timeout = 120
+
+# ---------- 4. This console ----------
+[[steps]]
+id = "musehive-launcher"
+group = "4. This console"
+title = "musehive command installed (~/.local/bin or $MUSEHIVE_BIN_DIR)"
+check = '''
+l="${MUSEHIVE_BIN_DIR:-$HOME/.local/bin}/musehive"
+want=$(printf '%s' "${MUSEHIVE_HOME:-}/wizard.py" | sed "s/'/'\\\\''/g")
+if [ -x "$l" ] && grep -qF "python3 '$want'" "$l" 2>/dev/null; then
+  echo "musehive -> ${MUSEHIVE_HOME:-?}/wizard.py"
+  exit 0
+fi
+echo "no executable $l pointing at this checkout's wizard.py"
+exit 1
+'''
+run = 'sh "${MUSEHIVE_HOME:-.}/scripts/install-launcher.sh"'
+timeout = 30
