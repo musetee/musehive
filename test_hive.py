@@ -253,7 +253,7 @@ class CollectorTest(unittest.TestCase):
         base.update(kw)
         return base
 
-    def fake_proc(self, root):
+    def fake_proc(self, root, with_times=True):
         entries = {
             100: b"/usr/bin/claude\x00-p\x00" + SECRET.encode() + b"\x00" + PRIVPATH.encode(),
             200: b"codex\x00exec\x00--json",
@@ -266,6 +266,13 @@ class CollectorTest(unittest.TestCase):
             d = root / str(pid)
             d.mkdir()
             (d / "cmdline").write_bytes(raw)
+            if with_times:
+                # comm carries parens+spaces on purpose: field 22 is only safe
+                # when counted after the LAST ')'. starttime = pid * 10 ticks.
+                (d / "stat").write_text(
+                    f"{pid} (weird (comm) x) S " + " ".join(["1"] * 18 + [str(pid * 10)]))
+        if with_times:
+            (root / "stat").write_text("cpu 1 2 3\nbtime 1700000000\nprocs 1\n")
 
     def test_local_procs_allowlisted_and_never_leak_argv(self):
         with tempfile.TemporaryDirectory() as td:
@@ -286,13 +293,42 @@ class CollectorTest(unittest.TestCase):
             self.assertEqual(bees["proc-devin-300"]["mode"], "interactive")
             self.assertEqual(bees["proc-claude-500"]["mode"], "headless")   # node script --print
             for b in v["bees"]:
-                self.assertEqual(set(b), {"id", "name", "kind", "mode", "status",
-                                          "zone", "fresh", "source", "observed_at"})
+                self.assertEqual(set(b), {"id", "name", "kind", "pid", "mode", "status",
+                                          "zone", "fresh", "source", "observed_at",
+                                          "started_at"})
+            clk = os.sysconf("SC_CLK_TCK")
+            self.assertEqual(bees["proc-claude-100"]["pid"], 100)
+            self.assertAlmostEqual(bees["proc-claude-100"]["started_at"],
+                                   1700000000 + 1000 / clk, places=6)
+            self.assertAlmostEqual(bees["proc-claude-500"]["started_at"],
+                                   1700000000 + 5000 / clk, places=6)
             blob = json.dumps(v, ensure_ascii=False)
             for leak in (SECRET, PRIVPATH, "--json", "cmdline"):
                 self.assertNotIn(leak, blob)
             self.assertEqual(v["gate"]["io_avg10"], 0.4)
             self.assertEqual(v["gate"]["verdict"], "ok")
+
+    def test_local_procs_start_times_degrade_cleanly(self):
+        """Without /proc/stat btime or a <pid>/stat file the bees still appear —
+        started_at is simply absent (the anti-PID-reuse check then refuses)."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "proc"
+            root.mkdir()
+            self.fake_proc(root, with_times=False)
+            v = hive.collect_local(self.ctx(proc_dir=root, io_path="/nonexistent-io",
+                                            load=0.5, cores=4))
+            bees = {b["id"]: b for b in v["bees"]}
+            self.assertEqual(bees["proc-claude-100"]["pid"], 100)
+            for b in v["bees"]:
+                self.assertNotIn("started_at", b)
+
+    def test_lstart_epoch_parses_ctime(self):
+        v = hive._lstart_epoch("Sun Nov 29 21:51:00 2026")
+        self.assertIsInstance(v, float)
+        self.assertGreater(v, 0)
+        self.assertEqual(time.localtime(v)[:3], (2026, 11, 29))
+        for bad in ("", "not a time", None, 42):
+            self.assertIsNone(hive._lstart_epoch(bad))
 
     def test_gate_wait_reasons(self):
         base = self.ctx(load=99.0, cores=4, io_path="/nonexistent-io")

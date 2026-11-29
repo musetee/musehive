@@ -28,8 +28,8 @@ def member(record):
 
 
 def demo_members():
-    names = ["coordinator", "ablation-runner", "math-architect", "monitor",
-             "shepherd", "sota-scout", "verifier"]
+    names = ["queen", "worker-api", "worker-ui", "guard-bee",
+             "scout-bee", "docs-bee", "test-bee"]
     models = ["Gemini · demo", "Claude · demo", "Codex · demo"]
     return [member({"name": name, "role": "coordinator" if i == 0 else "worker",
                     "model": models[i % len(models)],

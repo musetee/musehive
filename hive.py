@@ -20,6 +20,7 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -70,6 +71,8 @@ NOTE_BOARD_UNREACHABLE = "看板不可达（保留上次结果或请检查 gh/�
 NOTE_BOARD_UNAVAILABLE = "看板未接入（找不到 board_fold.py）"
 NOTE_BOARD_PARTIAL = "部分看板不可达"
 NOTE_BOARD_COLLECTING = "看板采集中"
+NOTE_QUEEN_AWAY = "蜂后会话未在本机运行或已离开"
+PID_REUSE_GRACE_S = 5.0     # a proc may start at most this long after the check-in
 
 
 class Unavailable(Exception):
@@ -102,6 +105,19 @@ def age_seconds(iso_text, now=None):
     if d.tzinfo is None:
         d = d.astimezone()          # naive stamps are treated as local time
     return ((now or datetime.now().astimezone()) - d).total_seconds()
+
+
+def iso_epoch(iso_text):
+    """UTC epoch seconds for an ISO stamp; None when missing or unparseable."""
+    if not isinstance(iso_text, str) or not iso_text.strip():
+        return None
+    try:
+        d = datetime.fromisoformat(iso_text)
+    except ValueError:
+        return None
+    if d.tzinfo is None:
+        d = d.astimezone()          # naive stamps are treated as local time
+    return d.timestamp()
 
 
 def positive(value, default):
@@ -146,7 +162,7 @@ def program_index(argv):
     return i if i < len(argv) else 0
 
 
-def proc_bee(pid, argv, observed):
+def proc_bee(pid, argv, observed, started_at=None):
     """An allowlisted bee for a supported agent CLI, or None. Never emits argv text."""
     if not argv:
         return None
@@ -167,19 +183,60 @@ def proc_bee(pid, argv, observed):
                 break
     else:
         headless = "-p" in rest or "--print" in rest
-    return {"id": f"proc-{name}-{pid}", "name": f"{name} #{pid}", "kind": name,
-            "mode": "headless" if headless else "interactive", "status": "working",
-            "zone": "working", "fresh": True, "source": "local_proc",
-            "observed_at": observed}
+    bee = {"id": f"proc-{name}-{pid}", "name": f"{name} #{pid}", "kind": name,
+           "pid": pid, "mode": "headless" if headless else "interactive",
+           "status": "working", "zone": "working", "fresh": True,
+           "source": "local_proc", "observed_at": observed}
+    if started_at is not None:
+        bee["started_at"] = started_at    # internal only: stripped before /api/hive
+    return bee
+
+
+def _proc_clock(proc_dir):
+    """(boot epoch, clock ticks per second) for /proc start-time math, or None."""
+    try:
+        for line in (proc_dir / "stat").read_text().splitlines():
+            if line.startswith("btime "):
+                return int(line.split()[1]), os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _proc_start(pid_dir, clock):
+    """A process's start as a UTC epoch float: btime + starttime/clk_tck.
+    Field 22 is counted after the LAST ')' so a comm with spaces or parens can
+    never shift the index; None whenever any piece is unreadable."""
+    if clock is None:
+        return None
+    try:
+        stat = (pid_dir / "stat").read_text()
+        ticks = int(stat[stat.rindex(")") + 2:].split()[19])
+        return clock[0] + ticks / clock[1]
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _lstart_epoch(text):
+    """`ps lstart` ctime text -> local-time epoch float; None when unparseable."""
+    if not isinstance(text, str):
+        return None
+    try:
+        return time.mktime(time.strptime(text.strip(), "%a %b %d %H:%M:%S %Y"))
+    except (ValueError, OverflowError):
+        return None
 
 
 def scan_procs(ctx):
-    """Allowlisted agent-CLI bees from /proc (Linux) or `ps` (other POSIX)."""
+    """Allowlisted agent-CLI bees from /proc (Linux) or `ps` (other POSIX).
+    Each bee carries its pid and, when readable, the process start epoch —
+    board queen check-ins need both for the anti-PID-reuse match."""
     proc_dir = Path(ctx.get("proc_dir") or "/proc")
     observed = now_iso()
     me = str(os.getpid())
     bees = []
     if proc_dir.is_dir():
+        clock = _proc_clock(proc_dir)
         with suppress(OSError):
             for entry in proc_dir.iterdir():
                 if not entry.name.isdigit() or entry.name == me:
@@ -189,22 +246,25 @@ def scan_procs(ctx):
                 except OSError:
                     continue
                 argv = [a.decode("utf-8", "replace") for a in raw.split(b"\0") if a]
-                bee = proc_bee(int(entry.name), argv, observed)
+                bee = proc_bee(int(entry.name), argv, observed,
+                               _proc_start(entry, clock))
                 if bee:
                     bees.append(bee)
         return bees
     if str(proc_dir) != "/proc":        # an explicit scan dir that vanished is empty
         return bees
     try:
-        out = ctx["run"](["ps", "-eo", "pid=,args="], timeout=FLEET_TIMEOUT)
+        out = ctx["run"](["env", "LC_ALL=C", "ps", "-eo", "pid=,lstart=,args="],
+                         timeout=FLEET_TIMEOUT)
     except (OSError, subprocess.SubprocessError, RuntimeError):
         return bees
     for line in out.splitlines():
-        parts = line.strip().split(None, 1)
-        if len(parts) != 2 or not parts[0].isdigit() or parts[0] == me:
+        parts = line.strip().split(None, 6)
+        if len(parts) < 7 or not parts[0].isdigit() or parts[0] == me:
             continue
+        started = _lstart_epoch(" ".join(parts[1:6]))
         with suppress(ValueError):
-            bee = proc_bee(int(parts[0]), shlex.split(parts[1]), observed)
+            bee = proc_bee(int(parts[0]), shlex.split(parts[6]), observed, started)
             if bee:
                 bees.append(bee)
     return bees
@@ -602,6 +662,66 @@ def board_bees(board, observed):
     return bees
 
 
+def _queen_refs(boards):
+    """`owner/repo#115` -> `#115`; a ref without a trailing #<num> stays whole."""
+    refs = []
+    for bid in boards:
+        m = re.search(r"#\d+\s*$", str(bid))
+        refs.append(m.group(0) if m else one_line(bid, 40))
+    return refs
+
+
+def _queen_name(boards):
+    refs = _queen_refs(boards)
+    return "蜂后 · " + " ".join(refs) if refs else "蜂后"
+
+
+def queen_bee(board, q, observed):
+    """A board's `queen` check-in -> one coordinator bee, or None when it is not
+    a usable check-in (no machine+pid, session or pane identity). Always a
+    recorded entry: only the live merge in merge_bees may crown it working."""
+    if not isinstance(q, dict) or str(q.get("role") or "coordinator") != "coordinator":
+        return None
+    qc = q.get("corr") if isinstance(q.get("corr"), dict) else {}
+
+    def pick(key):
+        v = qc.get(key, q.get(key))
+        return v.strip() if isinstance(v, str) and v.strip() else None
+
+    machine, session, pane = pick("machine"), pick("session"), pick("pane")
+    workspace = pick("workspace")
+    pid = _int_or_none(qc.get("pid", q.get("pid")))
+    if isinstance(pid, int) and pid <= 0:
+        pid = None
+    if not ((machine and pid) or session or pane):
+        return None
+    at = qc.get("reported_at") or qc.get("at") or q.get("at")
+    reported_at = at.strip() if isinstance(at, str) and at.strip() else observed
+    bid = str(board.get("board") or "?")
+    url = http_url(board.get("url"))
+    corr = {"reported_at": reported_at}
+    for k, v in (("machine", machine), ("session", session), ("pane", pane),
+                 ("workspace", workspace)):
+        if v:
+            corr[k] = v
+    if pid is not None:
+        corr["pid"] = pid
+    bee = {"id": f"queen-{bid}", "name": _queen_name([bid]),
+           "kind": one_line(qc.get("agent", q.get("agent")), 24) or "queen",
+           "role": "coordinator", "status": "sleeping", "zone": "resting",
+           "fresh": False, "animated": False, "board_recorded": True,
+           "source": "board", "boards": [bid],
+           "board_urls": {bid: url} if url else {},
+           "comment_url": http_url(q.get("comment_url")),
+           "queen_reported_at": reported_at,
+           "note": NOTE_QUEEN_AWAY,
+           "observed_at": reported_at or observed, "corr": corr}
+    model = qc.get("model", q.get("model"))
+    if isinstance(model, str) and model.strip():
+        bee["model"] = one_line(scrub_home(model), 60)
+    return bee
+
+
 def board_need_ok(need, live):
     """A board need stands only while its own block is blocked at the same
     generation — a resumed or superseded block can never re-raise it."""
@@ -650,6 +770,8 @@ def collect_boards(ctx):
         if str(raw.get("status") or "") != "ok":
             continue
         bees += board_bees(raw, observed)
+        if qb := queen_bee(raw, raw.get("queen"), observed):
+            bees.append(qb)
         for blk in raw.get("blocks") or []:
             if isinstance(blk, dict):
                 live[(str(raw["board"]), str(blk.get("key") or ""))] = (
@@ -790,7 +912,19 @@ def _demo_boards(ctx):
                   "deliverable_url": url + "#delivered", "comment_url": url,
                   "blocked_reason": "等你拍板：演示硬闸是否放行",
                   "blocked_gate": "merge", "updated_at": stamp}]}
+    queen = {"id": "queen-demo/example#1", "name": "蜂后 · #1", "kind": "claude",
+             "role": "coordinator", "model": "Claude · demo", "status": "sleeping",
+             "zone": "resting", "fresh": False, "animated": False,
+             "board_recorded": True, "source": "board",
+             "boards": ["demo/example#1"], "board_urls": {"demo/example#1": url},
+             "comment_url": url, "queen_reported_at": stamp,
+             "note": NOTE_QUEEN_AWAY,
+             "corr": {"machine": socket.gethostname().split(".")[0], "pid": 4242,
+                      "session": "demo-queen-session", "pane": "w1:p1",
+                      "reported_at": stamp},
+             "observed_at": stamp}
     bees = [
+        queen,
         {"id": "board-demo/example#1#2", "name": "demo bee-2", "kind": "claude",
          "role": "worker", "model": "Claude · demo", "status": "working",
          "board_state": "working", "zone": "working", "fresh": False,
@@ -895,13 +1029,147 @@ def _board_target(bb, targets, key, taken):
     return None
 
 
-def merge_bees(bees):
+def _same_queen(a, b):
+    """Two board queen check-ins are the same coordinator iff they share an
+    explicit identity: the (machine, pid) pair, or the session, or the pane.
+    Machines compare case-insensitively and a disagreement vetoes every key —
+    pane ids are machine-local, so a bare pane match counts only when both
+    check-ins name the same machine or neither names one."""
+    ca, cb = a.get("corr") or {}, b.get("corr") or {}
+    ma = str(ca.get("machine") or "").strip().lower()
+    mb = str(cb.get("machine") or "").strip().lower()
+    if ma and mb and ma != mb:
+        return False
+    if ma and ma == mb and isinstance(ca.get("pid"), int) \
+            and ca["pid"] == cb.get("pid"):
+        return True
+    if ca.get("session") and ca["session"] == cb.get("session"):
+        return True
+    return ma == mb and bool(ca.get("pane")) and ca["pane"] == cb.get("pane")
+
+
+def _queen_group(group):
+    """One coordinator bee for 1..n same-identity check-ins: every reporting
+    board is listed, and name/model/stamps follow the freshest check-in."""
+    def rep(q):
+        return iso_epoch((q.get("corr") or {}).get("reported_at")) or 0.0
+    ordered = sorted(group, key=rep)
+    base = dict(ordered[-1])
+    boards = sorted({bid for q in group for bid in q.get("boards") or []})
+    urls, corr = {}, {}
+    for q in group:
+        urls.update(q.get("board_urls") or {})
+    for q in ordered:                       # the freshest check-in wins each key
+        corr.update({k: v for k, v in (q.get("corr") or {}).items()
+                     if v is not None})
+    base.update({"id": "queen-" + "+".join(boards), "name": _queen_name(boards),
+                 "boards": boards, "board_urls": urls, "corr": corr,
+                 "queen_reported_at": corr.get("reported_at"),
+                 "observed_at": corr.get("reported_at") or base.get("observed_at")})
+    return base
+
+
+def _aggregate_queens(queens):
+    """Many-to-one fold of board queen check-ins on shared identity keys."""
+    parent = list(range(len(queens)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i in range(len(queens)):
+        for j in range(i):
+            if _same_queen(queens[i], queens[j]):
+                parent[find(i)] = find(j)
+    groups = {}
+    for i, q in enumerate(queens):
+        groups.setdefault(find(i), []).append(q)
+    return [_queen_group(g) for g in groups.values()]
+
+
+def _queen_target(q, live, procs, hostname):
+    """The live bee a coordinator merges into, or None when nothing proves the
+    queen session runs here. A check-in naming a different machine can never
+    claim a local proc, pane or session. Explicit session/pane keys try fleet
+    panes and fresh session records first — the pane key only on a check-in
+    fresh itself and never against a contradicting workspace, since pane ids
+    are recycled like pids; then (machine, pid) tries local processes — but
+    only when the process provably started before the check-in, so a PID
+    recycled by an unrelated process can never steal the crown."""
+    qc = q.get("corr") or {}
+    machine, pid = qc.get("machine"), qc.get("pid")
+    if machine and hostname \
+            and machine.strip().lower() != hostname.strip().lower():
+        return None                  # a queen on another machine claims nothing here
+    for key in ("session", "pane"):
+        if not qc.get(key):
+            continue
+        if key == "pane":
+            age = age_seconds(qc.get("reported_at"))
+            if age is None or age >= MERGE_FRESH_S:
+                continue             # a stale or undated check-in's pane id lies
+        for t in live:
+            tc = _corr_keys(t)
+            if tc[key] != qc[key]:
+                continue
+            if key == "pane" and qc.get("workspace") and tc["workspace"] \
+                    and qc["workspace"] != tc["workspace"]:
+                continue
+            return t
+    if not (machine and hostname and isinstance(pid, int) and pid > 0):
+        return None
+    for p in procs:
+        if p.get("pid") != pid:
+            continue
+        started = p.get("started_at")
+        rep = iso_epoch(qc.get("reported_at"))
+        if started is not None and rep is not None \
+                and started <= rep + PID_REUSE_GRACE_S:
+            return p
+        return None                # same pid but too young or unverifiable: reused
+    return None
+
+
+def _attach_queen(hit, q):
+    """Crown the live bee a coordinator verified against: it keeps its live
+    identity, freshness and status, and gains the 蜂后 name, boards and links.
+    Wings flutter only on a live process or a live working pane — a session
+    record is still only a record."""
+    hit["sources"] = sorted(set(hit.get("sources") or [hit["source"]]) | {"board"})
+    hit["name"], hit["role"] = q["name"], "coordinator"
+    hit["boards"], hit["board_urls"] = q.get("boards") or [], \
+        q.get("board_urls") or {}
+    for k in ("comment_url", "queen_reported_at"):
+        if q.get(k) is not None:
+            hit[k] = q[k]
+    if q.get("model") and (not hit.get("model") or hit["model"] == "Model not reported"):
+        hit["model"] = q["model"]
+    src = hit.get("source")
+    if src == "local_proc" or (src == "fleet" and hit.get("status") == "working"):
+        hit["status"], hit["zone"], hit["fresh"], hit["animated"] = \
+            "working", "working", True, True
+    else:
+        hit["animated"] = False    # idle/waiting pane or a record: honest wings
+
+
+def merge_bees(bees, hostname=None):
     """Fold session-record bees into pane bees and board-record bees into
     pane/session bees — only when both sides explicitly carry the same
     correlation key. Board folds run three ordered passes (claim_token, then
     session, then pane) so the strongest shared key wins, and each target
     absorbs at most ONE board bee: another block on the same session or pane
-    stays its own, clearly labeled board bee."""
+    stays its own, clearly labeled board bee.
+
+    Board queen check-ins are folded apart from worker blocks: Step A
+    aggregates every check-in that shares a (machine, pid), session or pane
+    identity into ONE coordinator bee carrying all its boards; Step B merges
+    that bee into a live process/pane/record on explicit keys plus a strict
+    anti-PID-reuse timestamp check. A coordinator nothing live matches keeps
+    resting — the hive never pretends an away queen is working."""
+    if hostname is None:
+        hostname = socket.gethostname().split(".")[0]
     panes = [b for b in bees if b.get("source") == "fleet"]
     out = []
     for b in bees:
@@ -928,7 +1196,10 @@ def merge_bees(bees):
             hit.setdefault("model", b["model"])
         hit["session_status"] = b.get("status")
     targets = [b for b in out if b.get("source") in ("fleet", "session")]
-    board_side = [b for b in out if b.get("source") == "board"]
+    queens_raw = [b for b in out if b.get("source") == "board"
+                  and b.get("role") == "coordinator"]
+    board_side = [b for b in out if b.get("source") == "board"
+                  and b.get("role") != "coordinator"]
     taken, hits = set(), {}
     for key in ("claim_token", "session", "pane"):
         for b in board_side:
@@ -940,11 +1211,30 @@ def merge_bees(bees):
                 taken.add(id(hit))
     result = []
     for b in out:
+        if b.get("source") == "board" and b.get("role") == "coordinator":
+            continue                    # queen check-ins land via their group
         hit = hits.get(id(b))
         if b.get("source") != "board" or hit is None:
             result.append(b)
         else:
             _attach_board(hit, b)
+    live_targets = []
+    for b in targets:                   # panes are live; records only when fresh
+        if b.get("source") == "fleet":
+            live_targets.append(b)
+        else:
+            age = age_seconds(b.get("observed_at"))
+            if age is not None and age < MERGE_FRESH_S:
+                live_targets.append(b)
+    procs = [b for b in out if b.get("source") == "local_proc"]
+    queen_taken = set(taken)        # a pane a worker block claimed stays the worker's
+    for q in _aggregate_queens(queens_raw):
+        hit = _queen_target(q, live_targets, procs, hostname)
+        if hit is None or id(hit) in queen_taken:
+            result.append(q)
+            continue
+        queen_taken.add(id(hit))
+        _attach_queen(hit, q)
     return result
 
 
@@ -1067,7 +1357,7 @@ class HiveCache:
                           if isinstance(n, dict)]
             if gate is None and isinstance(v.get("gate"), dict):
                 gate = v["gate"]
-        bees = merge_bees(bees)
+        bees = merge_bees(bees, self.ctx.get("hostname"))
         seen_bee, seen_need, uniq_bees, uniq_needs = set(), set(), [], []
         for b in bees:                       # same-generation replays stay one bee
             bid = b.get("id")
@@ -1085,7 +1375,10 @@ class HiveCache:
             uniq_needs.append(n)
         bees, needs_you = uniq_bees, uniq_needs
         for b in bees:
-            b.pop("corr", None)
+            # Internal matching keys never reach the wire: corr carries pane,
+            # session and the local machine name; started_at is process state.
+            for k in ("corr", "started_at", "machine"):
+                b.pop(k, None)
         fleet_v = val.get("fleet") or {}
         sess_v = val.get("sessions") or {}
         local_v = val.get("local") or {}
@@ -1262,7 +1555,7 @@ def default_ctx(roster=None, env=None):
             "machine_toml": Path(env.get("MUSEHIVE_MACHINE_TOML")
                                  or state / "my-rules/machine.toml"),
             "roster": roster, "run": default_run, "which": shutil.which,
-            "hive_script": hs,
+            "hive_script": hs, "hostname": socket.gethostname().split(".")[0],
             "board_fold_script": find_board_fold_script(env, hs)}
 
 

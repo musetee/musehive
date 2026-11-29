@@ -112,6 +112,7 @@ pre { background:var(--code); color:var(--green); border-radius:6px; padding:12p
 .bee-status { color:var(--sub); font-size:10px; margin-top:6px; }
 .bee-card.attention .bee-status { color:#e8c98a; }
 .bee-src { font:9px ui-monospace,SFMono-Regular,Consolas,monospace; border:1px solid var(--line); border-radius:4px; padding:2px 6px; color:var(--sub); letter-spacing:.5px; white-space:nowrap; }
+.bee-src.queen { color:#dfc77c; border-color:#71663d; background:#221b0f; }
 .board-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 .board-card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; min-width:0; }
 .board-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
@@ -428,6 +429,7 @@ function beeCard(b, zone) {
   const top = $('div', 'member-top'), info = $('div', 'member-info');
   info.append($('h3', '', b.name || '?'));
   const badges = $('div');
+  if (b.role === 'coordinator') badges.append($('span', 'bee-src queen', '蜂后 · COORDINATOR'));
   badges.append($('span', 'bee-src', srcLabel(b)));
   info.append(badges);
   info.append($('div', 'bee-status',
@@ -450,6 +452,8 @@ function renderChambers(d) {
     if (!groups[zone].length) continue;
     const sec = $('section', 'chamber'), head = $('div', 'chamber-head'), grid = $('div', 'bees');
     head.append($('h3', '', title), $('span', 'cnt', String(groups[zone].length)));
+    // Crowned coordinators lead their chamber; the rest keep payload order.
+    groups[zone].sort((a, b) => (b.role === 'coordinator') - (a.role === 'coordinator'));
     for (const b of groups[zone]) grid.append(beeCard(b, zone));
     sec.append(head, grid);
     parts.push(sec);
@@ -530,17 +534,21 @@ function fillDrawer(title, pairs, links) {
 }
 
 function openDrawer(b) {
+  const boards = b.boards || (b.board ? [b.board] : []);
+  const boardLinks = boards.map(bid => ['看板 · ' + bid, (b.board_urls || {})[bid]]);
   fillDrawer(b.name || 'bee', [
     ['来源', srcLabel(b)], ['类型', b.kind], ['状态', b.status], ['模式', b.mode],
     ['类别', b.class], ['窗格', b.pane],
     ['工作区', [b.workspace, b.workspace_label].filter(Boolean).join(' · ')],
-    ['标题', b.title], ['角色', b.role], ['模型', b.model], ['标签', b.labels],
-    ['看板', b.board], ['块', b.block_key != null && b.block_key !== '' ? '#' + b.block_key : ''],
+    ['标题', b.title], ['角色', b.role === 'coordinator' ? 'coordinator · 蜂后' : b.role],
+    ['模型', b.model], ['标签', b.labels],
+    ['看板', boards.join(' · ')],
+    ['块', b.block_key != null && b.block_key !== '' ? '#' + b.block_key : ''],
     ['世代', b.generation], ['看板状态', b.board_state],
-    ['记录状态', b.session_status],
+    ['记录状态', b.session_status], ['蜂后签到', b.queen_reported_at], ['备注', b.note],
     ['新鲜度', b.fresh ? 'fresh（活着）' : 'stale（旧读数/记录）'],
     ['采样时间', b.observed_at]],
-    [['交付 PR', b.deliverable_url], ['看板评论', b.comment_url]]);
+    [['交付 PR', b.deliverable_url], ['看板评论', b.comment_url], ...boardLinks]);
 }
 
 function openBlockDrawer(board, blk) {

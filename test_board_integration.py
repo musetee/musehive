@@ -510,6 +510,328 @@ class ScenarioTest(BoardCase):
         self.assertEqual(len(out), 2, "a generation conflict vetoes session match")
 
 
+def queen_obj(machine="box", pid=4242, session=None, pane=None, at=None, **kw):
+    """A board_fold.py `queen` check-in object: top-level fields plus corr."""
+    q = {"role": "coordinator", "agent": "claude", "model": "opus",
+         "at": at or NOW, "comment_url": "https://example.invalid/q/1",
+         "corr": {}}
+    for k, v in (("machine", machine), ("pid", pid),
+                 ("session", session), ("pane", pane)):
+        if v is not None:
+            q[k], q["corr"][k] = v, v
+    q.update(kw)
+    return q
+
+
+def proc_entry(pid=4242, kind="claude", started_at=None):
+    b = {"id": f"proc-{kind}-{pid}", "name": f"{kind} #{pid}", "kind": kind,
+         "pid": pid, "mode": "headless", "status": "working",
+         "zone": "working", "fresh": True, "source": "local_proc",
+         "observed_at": NOW}
+    if started_at is not None:
+        b["started_at"] = started_at
+    return b
+
+
+def checkin(seconds_ago=120):
+    """(ISO stamp, epoch) of a queen check-in that old."""
+    at = (datetime.now().astimezone() - timedelta(seconds=seconds_ago)) \
+        .isoformat(timespec="seconds")
+    return at, hive.iso_epoch(at)
+
+
+class QueenCoordinatorTest(BoardCase):
+    """The four crowned-queen scenarios of issue #23: one coordinator bee per
+    identity, crowned only on a verified live match — never on a reused PID."""
+
+    def raw_queen(self, name="acme/swarm#115", blocks=None, **qkw):
+        raw = board(name=name, blocks=blocks or [])
+        raw["queen"] = queen_obj(**qkw)
+        return raw
+
+    def test_q1_live_proc_match_crowns_one_working_bee(self):
+        """Queen check-in + a live local process whose machine, pid AND
+        start-time check out: the anonymous `claude #<pid>` is absorbed into
+        ONE crowned working coordinator bee — no duplicate card."""
+        at, rep = checkin()
+        raw = self.raw_queen(at=at)
+        q = hive.queen_bee(raw, raw["queen"], NOW)
+        proc = proc_entry(started_at=rep - 60)
+        out = hive.merge_bees([proc, q], hostname="box")
+        self.assertEqual(len(out), 1, "the anonymous proc must be absorbed")
+        m = out[0]
+        self.assertEqual(m["role"], "coordinator")
+        self.assertEqual(m["status"], "working")
+        self.assertEqual(m["zone"], "working")
+        self.assertTrue(m["animated"])
+        self.assertTrue(m["fresh"])
+        self.assertEqual(m["name"], "蜂后 · #115")
+        self.assertEqual(m["boards"], ["acme/swarm#115"])
+        self.assertEqual(m["board_urls"],
+                         {"acme/swarm#115": "https://example.invalid/acme/swarm/115"})
+        self.assertEqual(set(m["sources"]), {"local_proc", "board"})
+        self.assertEqual(m["model"], "opus")
+        self.assertEqual(m["comment_url"], "https://example.invalid/q/1")
+        self.assertNotIn("claude #4242", json.dumps(out, ensure_ascii=False),
+                         "the anonymous card must not survive")
+
+    def test_q1b_full_stack_json_never_leaks_machine_or_started_at(self):
+        """Through the real cache: the crowned bee lands once, and the private
+        machine hostname, corr and started_at never reach /api/hive JSON."""
+        at, rep = checkin()
+        raw = self.raw_queen(at=at, machine="qhost42")
+        with tempfile.TemporaryDirectory() as td:
+            ctx = self.ctx(td, payload([raw]), hostname="qhost42")
+            c = self.make({
+                "boards": self.board_spec(),
+                "local": {"fn": lambda ctx: {"status": "ok",
+                                             "bees": [proc_entry(started_at=rep - 60)]},
+                          "ttl": 60, "pool": "fast"}}, ctx)
+            d = self.get_until(c, lambda d: len(d["bees"]) == 1
+                               and d["bees"][0].get("role") == "coordinator")
+            m = d["bees"][0]
+            self.assertEqual((m["status"], m["animated"]), ("working", True))
+            self.assertEqual(set(m["sources"]), {"local_proc", "board"})
+            blob = json.dumps(d, ensure_ascii=False)
+            for leak in ("qhost42", '"machine"', '"started_at"', '"corr"'):
+                self.assertNotIn(leak, blob, leak)
+
+    def test_q2_no_live_match_sleeps_honestly(self):
+        """Queen check-in but the session is not running here: ONE resting
+        coordinator that never pretends to be working."""
+        at, rep = checkin()
+        raw = self.raw_queen(at=at)
+        q = hive.queen_bee(raw, raw["queen"], NOW)
+        out = hive.merge_bees([q], hostname="box")
+        self.assertEqual(len(out), 1)
+        m = out[0]
+        self.assertEqual(m["role"], "coordinator")
+        self.assertEqual(m["status"], "sleeping")
+        self.assertEqual(m["zone"], "resting")
+        self.assertFalse(m["animated"])
+        self.assertFalse(m["fresh"])
+        self.assertIn("未在本机运行", m["note"])
+        self.assertNotIn("claude #4242", json.dumps(out, ensure_ascii=False))
+        # a foreign machine never matches this host either
+        raw2 = self.raw_queen(at=at, machine="other-box")
+        q2 = hive.queen_bee(raw2, raw2["queen"], NOW)
+        out2 = hive.merge_bees([proc_entry(started_at=rep - 60), q2],
+                               hostname="box")
+        self.assertEqual(len(out2), 2, "a foreign-machine queen must not merge")
+
+    def test_q3_two_boards_one_queen(self):
+        """Boards #115 and #117 reporting the same (machine, pid): ONE crowned
+        bee carrying both boards — with a live match crowned, without resting."""
+        at, rep = checkin()
+        r1 = self.raw_queen("acme/swarm#115", at=at)
+        r2 = self.raw_queen("acme/swarm#117", at=at)
+        q1 = hive.queen_bee(r1, r1["queen"], NOW)
+        q2 = hive.queen_bee(r2, r2["queen"], NOW)
+        proc = proc_entry(pid=4242, started_at=rep - 60)
+        out = hive.merge_bees([q1, q2, proc], hostname="box")
+        self.assertEqual(len(out), 1, "two check-ins, one live queen")
+        m = out[0]
+        self.assertEqual(m["role"], "coordinator")
+        self.assertTrue(m["animated"])
+        self.assertEqual(m["name"], "蜂后 · #115 #117")
+        self.assertEqual(m["boards"], ["acme/swarm#115", "acme/swarm#117"])
+        self.assertEqual(set(m["board_urls"]),
+                         {"acme/swarm#115", "acme/swarm#117"})
+        self.assertEqual(set(m["sources"]), {"local_proc", "board"})
+        # nothing live: the aggregated queen still rests as ONE card
+        out2 = hive.merge_bees([dict(q1), dict(q2)], hostname="box")
+        self.assertEqual(len(out2), 1)
+        self.assertEqual(out2[0]["name"], "蜂后 · #115 #117")
+        self.assertEqual(out2[0]["status"], "sleeping")
+        self.assertFalse(out2[0]["animated"])
+        # different identities stay two separate queens
+        raw3 = self.raw_queen("acme/swarm#119", at=at, machine="other", pid=7)
+        q3 = hive.queen_bee(raw3, raw3["queen"], NOW)
+        out3 = hive.merge_bees([dict(q1), dict(q2), q3], hostname="box")
+        self.assertEqual(len(out3), 2)
+
+    def test_q4_reused_pid_never_steals_the_crown(self):
+        """A process that started AFTER the check-in is a reused PID: no merge,
+        the new process stays its own plain local_proc bee, the old queen rests."""
+        at, rep = checkin()
+        raw = self.raw_queen(at=at)
+        q = hive.queen_bee(raw, raw["queen"], NOW)
+        proc = proc_entry(started_at=rep + 60)     # > rep + 5s grace: reused
+        out = hive.merge_bees([proc, q], hostname="box")
+        self.assertEqual(len(out), 2, "PID reuse must never merge")
+        plain = next(b for b in out if b["source"] == "local_proc")
+        self.assertEqual(plain["name"], "claude #4242")
+        self.assertNotEqual(plain.get("role"), "coordinator")
+        self.assertNotIn("board", plain.get("sources") or [])
+        rest = next(b for b in out if b.get("role") == "coordinator")
+        self.assertEqual(rest["status"], "sleeping")
+        self.assertEqual(rest["zone"], "resting")
+        self.assertFalse(rest["animated"])
+        # unverifiable start time refuses too — never guess
+        out2 = hive.merge_bees([proc_entry(), dict(q)], hostname="box")
+        self.assertEqual(len(out2), 2)
+        # inside the 5 s grace the same process is still provably old enough
+        out3 = hive.merge_bees([proc_entry(started_at=rep + 4), dict(q)],
+                               hostname="box")
+        self.assertEqual(len(out3), 1)
+        self.assertEqual(out3[0]["role"], "coordinator")
+
+    def test_queen_pane_and_session_keys_merge(self):
+        """Explicit keys first: a pane check-in crowns the live pane; a fresh
+        session record merges but keeps honest non-animated wings."""
+        at, rep = checkin()
+        raw = self.raw_queen(machine=None, pid=None, pane="w1:p1", at=at)
+        q = hive.queen_bee(raw, raw["queen"], NOW)
+        pane = fleet_bee(pane="w1:p1", corr={"pane": "w1:p1", "session": "tok-q"})
+        out = hive.merge_bees([pane, q], hostname="box")
+        self.assertEqual(len(out), 1)
+        m = out[0]
+        self.assertEqual(set(m["sources"]), {"fleet", "board"})
+        self.assertEqual(m["role"], "coordinator")
+        self.assertTrue(m["animated"])
+        raw2 = self.raw_queen(machine=None, pid=None, session="tok-s", at=at)
+        q2 = hive.queen_bee(raw2, raw2["queen"], NOW)
+        sess = {"id": "session-tok-s", "source": "session", "status": "working",
+                "zone": "working", "fresh": True,
+                "corr": {"token": "tok-s"}, "observed_at": NOW}
+        out2 = hive.merge_bees([sess, q2], hostname="box")
+        self.assertEqual(len(out2), 1)
+        m2 = out2[0]
+        self.assertEqual(set(m2["sources"]), {"session", "board"})
+        self.assertEqual(m2["status"], "working")
+        self.assertFalse(m2["animated"], "a record never flutters")
+        # a session record older than the merge window is no live match
+        stale = dict(sess, observed_at=OLD)
+        out3 = hive.merge_bees([stale, dict(q2)], hostname="box")
+        self.assertEqual(len(out3), 2, "a stale record is not a live match")
+
+    def test_foreign_machine_queen_never_claims_local(self):
+        """A check-in naming another machine must crown nothing local: the
+        machine guard fires before any session/pane/pid key match, so a queen
+        on otherbox can never steal thisbox's pane, session or process."""
+        at, rep = checkin()
+        pane = fleet_bee(pane="w1:p1", corr={"pane": "w1:p1", "session": "tok-f"})
+        sess = {"id": "session-tok-q", "source": "session", "status": "working",
+                "zone": "working", "fresh": True,
+                "corr": {"token": "tok-q"}, "observed_at": NOW}
+        proc = proc_entry(pid=99, started_at=rep - 60)
+        raw = self.raw_queen(machine="otherbox", pid=99, pane="w1:p1",
+                             session="tok-q", at=at)
+        q = hive.queen_bee(raw, raw["queen"], NOW)
+        out = hive.merge_bees([pane, sess, proc, q], hostname="thisbox")
+        self.assertEqual(len(out), 4, "a foreign queen must not absorb anything")
+        by_src = {b["source"]: b for b in out}
+        for src in ("fleet", "session", "local_proc"):
+            self.assertNotEqual(by_src[src].get("role"), "coordinator", src)
+            self.assertNotIn("board", by_src[src].get("sources") or [], src)
+        queen = next(b for b in out if b.get("role") == "coordinator")
+        self.assertEqual(queen["status"], "sleeping")
+        self.assertEqual(queen["zone"], "resting")
+
+    def test_queen_pane_key_needs_a_fresh_matching_check_in(self):
+        """A bare pane id is recycled like a pid: the check-in's own
+        reported_at must be inside the merge window and a reported workspace
+        must not contradict the live pane's."""
+        pane = fleet_bee(pane="w1:p1", workspace="w1", corr={"pane": "w1:p1"})
+        raw = self.raw_queen(machine=None, pid=None, pane="w1:p1", at=OLD)
+        q = hive.queen_bee(raw, raw["queen"], NOW)
+        out = hive.merge_bees([dict(pane), q], hostname="box")
+        self.assertEqual(len(out), 2, "a stale check-in's pane id must not merge")
+        queen = next(b for b in out if b.get("role") == "coordinator")
+        self.assertEqual(queen["status"], "sleeping")
+        self.assertFalse(queen["animated"])
+        at, _ = checkin()
+        raw2 = self.raw_queen(machine=None, pid=None, pane="w1:p1",
+                              workspace="w-old", at=at)
+        q2 = hive.queen_bee(raw2, raw2["queen"], NOW)
+        out2 = hive.merge_bees([dict(pane), q2], hostname="box")
+        self.assertEqual(len(out2), 2, "a workspace mismatch must not merge")
+        raw3 = self.raw_queen(machine=None, pid=None, pane="w1:p1",
+                              workspace="w1", at=at)
+        q3 = hive.queen_bee(raw3, raw3["queen"], NOW)
+        out3 = hive.merge_bees([dict(pane), q3], hostname="box")
+        self.assertEqual(len(out3), 1, "same workspace + fresh still merges")
+        self.assertEqual(out3[0]["role"], "coordinator")
+
+    def test_queens_on_different_machines_stay_separate(self):
+        """Pane ids are machine-local: otherbox's w1:p1 and thirdbox's w1:p1
+        are two different coordinators, never one aggregated queen."""
+        at, _ = checkin()
+        r1 = self.raw_queen("acme/swarm#115", machine="otherbox", pid=99,
+                            pane="w1:p1", at=at)
+        r2 = self.raw_queen("acme/swarm#117", machine="thirdbox", pid=99,
+                            pane="w1:p1", at=at)
+        q1 = hive.queen_bee(r1, r1["queen"], NOW)
+        q2 = hive.queen_bee(r2, r2["queen"], NOW)
+        out = hive.merge_bees([q1, q2], hostname="thisbox")
+        self.assertEqual(len(out), 2, "a pane match across machines must not merge")
+        self.assertEqual({q["boards"][0] for q in out},
+                         {"acme/swarm#115", "acme/swarm#117"})
+        # the same machine in a different case still aggregates on (machine, pid)
+        r3 = self.raw_queen("acme/swarm#119", machine="OTHERBOX", pid=99, at=at)
+        q3 = hive.queen_bee(r3, r3["queen"], NOW)
+        out2 = hive.merge_bees([dict(q1), q3], hostname="thisbox")
+        self.assertEqual(len(out2), 1, "machine names compare case-insensitively")
+        self.assertEqual(out2[0]["boards"],
+                         ["acme/swarm#115", "acme/swarm#119"])
+        # but a pane match against a check-in naming no machine stays separate
+        r4 = self.raw_queen("acme/swarm#121", machine=None, pid=None,
+                            pane="w1:p1", at=at)
+        q4 = hive.queen_bee(r4, r4["queen"], NOW)
+        out3 = hive.merge_bees([dict(q1), q4], hostname="thisbox")
+        self.assertEqual(len(out3), 2,
+                         "one-sided machine + bare pane must not merge")
+
+    def test_queen_never_overwrites_a_worker_claimed_pane(self):
+        """A fleet pane already merged with a worker board block is spoken
+        for: a queen check-in matching its pane stays a resting bee instead of
+        crowning the worker's pane."""
+        at, _ = checkin()
+        pane = fleet_bee(pane="w1:p1", workspace="w1",
+                         corr={"pane": "w1:p1", "session": "tok-w"})
+        raw = board(blocks=[block(key="6", state="working",
+                                  corr={"session": "tok-w"},
+                                  worker={"kind": "claude", "name": "bee-6"})])
+        wb = hive.board_bees(raw, NOW)[0]
+        qraw = self.raw_queen(machine=None, pid=None, pane="w1:p1", at=at)
+        q = hive.queen_bee(qraw, qraw["queen"], NOW)
+        out = hive.merge_bees([pane, wb, q], hostname="box")
+        self.assertEqual(len(out), 2, "a worker-claimed pane must not be crowned")
+        merged = next(b for b in out if b["source"] == "fleet")
+        self.assertEqual(merged["block_key"], "6")
+        self.assertEqual(merged["role"], "worker")
+        queen = next(b for b in out if b.get("role") == "coordinator")
+        self.assertEqual(queen["status"], "sleeping")
+        self.assertFalse(queen["animated"])
+
+    def test_queen_check_in_needs_identity(self):
+        """queen entries without a usable identity produce no bee."""
+        raw = board(blocks=[])
+        for bad in (None, "str", {}, {"role": "worker", "machine": "box", "pid": 1},
+                    {"machine": "box"}, {"pid": 1}, {"machine": "box", "pid": 0}):
+            raw["queen"] = bad
+            self.assertIsNone(hive.queen_bee(raw, bad, NOW), bad)
+
+    def test_collect_boards_emits_the_coordinator_bee(self):
+        """The fold's queen object rides out of collect_boards as a recorded
+        coordinator bee; boards with status != ok contribute nothing."""
+        at, rep = checkin()
+        dead = self.raw_queen("acme/swarm#9", at=at)
+        dead["status"] = "error"
+        live = self.raw_queen("acme/swarm#115", at=at)
+        with tempfile.TemporaryDirectory() as td:
+            ctx = self.ctx(td, payload([dead, live], status="partial"))
+            v = hive.collect_boards(ctx)
+        queens = [b for b in v["bees"] if b.get("role") == "coordinator"]
+        self.assertEqual(len(queens), 1, "an unreachable board's queen is inert")
+        qb = queens[0]
+        self.assertEqual(qb["source"], "board")
+        self.assertEqual(qb["boards"], ["acme/swarm#115"])
+        self.assertEqual(qb["corr"]["machine"], "box")
+        self.assertEqual(qb["corr"]["pid"], 4242)
+        self.assertEqual(qb["queen_reported_at"], at)
+
+
 class LatencyAndGuardTest(BoardCase):
     """25 s board TTL visibility bound + demo-mode privacy guard."""
 
