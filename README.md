@@ -12,6 +12,11 @@
 </p>
 
 <p align="center">
+  <a href="https://musetee.org/musehive/demo/"><img src="https://img.shields.io/badge/%F0%9F%90%9D_LIVE_DEMO-watch_the_bees_fly%2C_no_install_needed-e05d44?style=for-the-badge" alt="Live demo: watch the bees fly, no install needed"></a>
+</p>
+
+<p align="center">
+  <a href="https://musetee.org/musehive/demo/"><b>▶ Live demo</b></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#inside-the-live-hive-cockpit">The cockpit</a> ·
   <a href="#setup-profiles">Profiles</a> ·
@@ -26,7 +31,7 @@
 ## Inside the Live Hive Cockpit
 
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="Animated musehive hive cockpit: a breathing Needs-You dock, quota fuel bars, board progress pills and live pixel bees fluttering in their chambers" width="1220">
+  <a href="https://musetee.org/musehive/demo/"><img src="docs/assets/demo.gif" alt="Animated musehive hive cockpit: a breathing Needs-You dock, quota fuel bars, board progress pills and live pixel bees fluttering in their chambers — click for the live demo" width="1220"></a>
 </p>
 <p align="center">
   <img src="docs/assets/musehive-cockpit.png" alt="Full musehive hive cockpit page: chambers for working, needs-you and resting pixel bees" width="720">
