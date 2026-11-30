@@ -125,6 +125,36 @@ musehive --new                 # start another wizard even if one is already run
 musehive --stop                # stop the running console; refused while a setup step runs
 ```
 
+## Updating
+
+Three steps on any machine that already runs a checkout:
+
+```sh
+git -C ~/projects/tools/musehive/musehive pull --ff-only origin main   # your checkout path
+musehive --stop                                                      # or the page's Stop console
+musehive                                                             # restart; the tokenized URL changes every start
+```
+
+The `musehive` launcher calls the checkout, so no reinstall step is needed —
+only refresh it after a clone (`sh scripts/install-launcher.sh`). A console
+started before `--stop` existed answers `musehive --stop` with a refusal
+instead of stopping: signal its recorded pid by hand once (`server.json`
+holds it), and every later version stops cleanly. An old browser tab never
+reconnects — the token is per start, by design.
+
+The same three steps work over ssh on another machine:
+
+```sh
+ssh <host> 'cd ~/projects/tools/musehive/musehive && git pull --ff-only origin main'
+ssh <host> '~/.local/bin/musehive --stop'
+ssh <host> 'nohup ~/.local/bin/musehive --no-open --port 8765 \
+  > ~/.local/state/musehive/musehive.log 2>&1 &'
+ssh <host> 'cat ~/.local/state/musehive/server.json'   # prints the new URL
+```
+
+Swarm skills are a separate update line: `my-rules safe-update` where
+my-rules is installed.
+
 ## Setup profiles
 
 The badge in the top bar shows which checklist is active and who updates it.
