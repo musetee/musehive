@@ -109,6 +109,17 @@ Or skip the launcher and run the wizard straight from the checkout:
 python3 wizard.py
 ```
 
+### What a fresh install shows
+
+musehive runs standalone: it lists the agent CLI processes it finds
+(`claude`, `codex`, `devin`) as live bees, and labels every missing
+source honestly instead of pretending all is calm. The rest of the
+cockpit — the Needs-You dock, queen boards, quota/config panels — is
+fed by the swarm skills pack together with `my-rules` session records
+and herdr. **That pack is not public yet**, so today a new machine gets
+a read-only process console (plus `--demo`). Once the skills land, the
+rest of the cockpit lights up on its own — nothing here has to change.
+
 One hive at a time: a running wizard records its address in
 `$XDG_STATE_HOME/musehive/server.json` (mode 0600 — it holds the token).
 Launching again prints that address and exits; `--new` skips the check.
