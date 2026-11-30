@@ -27,6 +27,7 @@ nav button[aria-pressed=true] { background:#282f23; color:var(--accent); border-
 .sidebar-foot strong { color:var(--text); display:block; font-weight:500; margin-bottom:5px; }
 .workspace { min-width:0; } .topline { height:74px; padding:0 44px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; color:var(--sub); font-size:12px; }
 .topline b { font-weight:400; color:var(--text); } .pill { font-size:10px; border:1px solid var(--line); border-radius:5px; padding:5px 9px; color:var(--sub); letter-spacing:.4px; }
+a.pill { text-decoration:none; color:var(--sub); cursor:pointer; } a.pill:hover { color:var(--text); border-color:var(--sub); }
 .wrap { max-width:1220px; margin:0 auto; padding:42px 44px 30px; }
 .hero { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom:32px; min-height:142px; }
 .eyebrow { color:var(--accent); font-size:10px; text-transform:uppercase; letter-spacing:2px; margin:0 0 12px; }
@@ -176,7 +177,7 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
   <div class="sidebar-foot"><strong>Local by design.</strong>Your agents. Your machine.<br>No credentials leave here.</div>
 </aside>
 <div class="workspace">
-<header class="topline"><span>Workspace <span aria-hidden="true">/</span> <b id="breadcrumb">Computer setup</b></span><span><span class="pill" id="profile-badge" hidden></span> <span class="pill" id="console-pill">LOCAL CONSOLE</span> <button class="soft" id="stop-btn" title="Stops only this console — never your agents" onclick="stopConsole()">Stop console</button></span></header>
+<header class="topline"><span>Workspace <span aria-hidden="true">/</span> <b id="breadcrumb">Computer setup</b></span><span><span class="pill" id="profile-badge" hidden></span> <a class="pill" href="https://github.com/musetee/musehive" target="_blank" rel="noopener">GitHub ↗</a> <span class="pill" id="console-pill">LOCAL CONSOLE</span> <button class="soft" id="stop-btn" title="Stops only this console — never your agents" onclick="stopConsole()">Stop console</button></span></header>
 <main class="wrap">
   <div class="dock dock-calm" id="stop-note" role="status" hidden></div>
   <div class="hero"><div><p class="eyebrow">A home for your agents</p><h1 id="page-title">Prepare for takeoff.</h1>
@@ -209,7 +210,7 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
   <aside id="bee-drawer" class="drawer" hidden aria-label="Bee detail"></aside>
   <footer><span>MUSEHIVE / LOCAL SWARM CONSOLE</span><span id="footer-note">One step closer to the swarm.</span></footer>
 </main></div></div>
-<script>const DEMO_JSON = {"bees":[{"fresh":true,"id":"proc-codex-4242","kind":"codex","mode":"headless","name":"codex #4242","observed_at":"2026-11-29T23:25:01+01:00","source":"local_proc","status":"working","zone":"working"},{"fresh":true,"id":"proc-devin-5311","kind":"devin","mode":"interactive","name":"devin #5311","observed_at":"2026-11-29T23:25:01+01:00","source":"local_proc","status":"working","zone":"working"},{"animated":true,"board_urls":{"demo/example#1":"https://example.invalid/demo/example/issues/1"},"boards":["demo/example#1"],"class":"working","comment_url":"https://example.invalid/demo/example/issues/1","fresh":true,"id":"pane-w1:p1","kind":"claude","labels":{},"model":"Claude · demo","name":"蜂后 · #1","observed_at":"2026-11-29T23:25:01+01:00","pane":"w1:p1","queen_reported_at":"2026-11-29T23:25:01+01:00","role":"coordinator","source":"fleet","sources":["board","fleet"],"status":"working","title":"分派 W2 蜂巢驾驶舱","workspace":"w1","workspace_label":"demo 蜂巢","zone":"working"},{"class":"waiting","fresh":true,"id":"pane-w1:p2","kind":"claude","labels":{"waiting":"waiting E074 ~6:45"},"name":"scout","observed_at":"2026-11-29T23:25:01+01:00","pane":"w1:p2","source":"fleet","status":"idle","title":"等 E074 的远端结果","workspace":"w1","workspace_label":"demo 蜂巢","zone":"attention"},{"class":"working","fresh":true,"id":"pane-w1:p3","kind":"codex","labels":{"need":"等拍板：W3 是否合并"},"name":"guard","observed_at":"2026-11-29T23:25:01+01:00","pane":"w1:p3","source":"fleet","status":"working","title":"评审措辞等你拍板","workspace":"w1","workspace_label":"demo 蜂巢","zone":"attention"},{"fresh":false,"id":"session-rest-01","kind":"claude","model":"Claude · demo","name":"rest-01","observed_at":"2026-11-29T23:25:01+01:00","role":"worker","source":"session","status":"sleeping","zone":"resting"},{"animated":false,"block_key":"2","board":"demo/example#1","board_recorded":true,"board_state":"working","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":null,"fresh":false,"generation":1,"id":"board-demo/example#1#2","kind":"claude","model":"Claude · demo","name":"demo bee-2","observed_at":"2026-11-29T23:25:01+01:00","role":"worker","source":"board","status":"working","title":"演示块 · 进行中的接线","zone":"working"},{"animated":false,"block_key":"3","board":"demo/example#1","board_recorded":true,"board_state":"blocked","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":"https://example.invalid/demo/example/issues/1#delivered","fresh":false,"generation":1,"id":"board-demo/example#1#3","kind":"codex","model":"Codex · demo","name":"demo bee-3","observed_at":"2026-11-29T23:25:01+01:00","role":"worker","source":"board","status":"blocked","title":"演示块 · 等拍板的合并","zone":"attention"}],"boards":[{"blocks":[{"blocked_gate":null,"blocked_reason":null,"comment_url":null,"deliverable_url":null,"generation":1,"key":"1","state":"done","title":"演示块 · 已完成的骨架","updated_at":"2026-11-29T23:25:01+01:00","worker_label":"claude/demo · bee-1"},{"blocked_gate":null,"blocked_reason":null,"comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":null,"generation":1,"key":"2","state":"working","title":"演示块 · 进行中的接线","updated_at":"2026-11-29T23:25:01+01:00","worker_label":"claude/demo · bee-2"},{"blocked_gate":"merge","blocked_reason":"等你拍板：演示硬闸是否放行","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":"https://example.invalid/demo/example/issues/1#delivered","generation":1,"key":"3","state":"blocked","title":"演示块 · 等拍板的合并","updated_at":"2026-11-29T23:25:01+01:00","worker_label":"codex/demo · bee-3"}],"board":"demo/example#1","observed_at":"2026-11-29T23:25:01+01:00","plan_id":"demo-plan","reason":"","status":"ok","summary":{"blocked":1,"done":1,"total":3,"working":1},"title":"演示看板 · demo board","url":"https://example.invalid/demo/example/issues/1"}],"collecting":[],"config":{"observed_at":"2026-11-29T23:25:01+01:00","sections":[{"columns":["角色","选择","来源"],"heading":"阵容 · 本机默认","rows":[["工蜂","Claude 子代理，否则 Devin","内置默认（queen/references/lineup.md）"],["守卫蜂","claude / haiku","内置默认（queen/references/lineup.md）"],["侦察蜂","verify-review.md 的第一个侦察蜂","内置默认（queen/references/lineup.md）"]]},{"columns":["类别","范围","合并前要的记录"],"heading":"合并规则 · queen demo","note":"演示数据","rows":[["第 1 类","docs/tests/tooling","guard 蜂跑测试"],["第 2 类","产品代码","guard + scout 评审"],["第 3 类","公开界面与安全","用户在 PR 上亲自验收"]]}],"status":"ok"},"coverage":{"boards":{"configured":true,"connected":true,"note":"","partial":false},"panes":{"connected":true},"processes":{"connected":true},"sessions":{"mode":"demo","note":"演示蜂巢 — 展示用数据，不是真实蜂群。"}},"etag":"\"4a64d1caf7c30e7b2ec86186\"","gate":{"cores":8,"io_avg10":4.2,"io_max":30.0,"io_state":"ok","limit":8.0,"load":3.4,"load_factor":1.0,"observed_at":"2026-11-29T23:25:01+01:00","reason":null,"source":"演示数据","verdict":"ok"},"mode":"demo","needs_you":[{"agent":"codex","id":"need-pane-w1:p3","observed_at":"2026-11-29T23:25:01+01:00","pane":"w1:p3","reason":"标签 need: 等拍板：W3 是否合并","source":"fleet","title":"评审措辞等你拍板","workspace":"w1","workspace_label":"demo 蜂巢"},{"block_key":"3","board":"demo/example#1","gate":"merge","generation":1,"id":"demo/example#1::demo-need-3","observed_at":"2026-11-29T23:25:01+01:00","reason":"等你拍板：演示硬闸是否放行","source":"board","title":"演示块 · 等拍板的合并","url":"https://example.invalid/demo/example/issues/1"}],"observed_at":"2026-11-29T23:25:01+01:00","plugins":[{"id":"demo-board","observed_at":"2026-11-29T23:25:01+01:00","section_count":2,"status":"ok","title":"演示面板 · demo panel"}],"quota":{"observed_at":"2026-11-29T23:25:01+01:00","reason":null,"status":"partial","vendors":[{"note":null,"status":"ok","vendor":"claude","windows":[{"name":"5h","observed_at":"2026-11-29T23:25:01+01:00","pct":72.0,"remaining_text":"72%","reset_at":"12-01 01:00"}]},{"note":null,"status":"ok","vendor":"codex","windows":[{"name":"日","observed_at":"2026-11-29T23:25:01+01:00","pct":41.0,"remaining_text":"41%","reset_at":"11-30 08:00"},{"name":"周","observed_at":"2026-11-29T23:25:01+01:00","pct":63.0,"remaining_text":"63%","reset_at":"12-05 08:00"}]},{"note":"未知 · 该版本的读取方式仅支持 macOS","status":"unavailable","vendor":"devin","windows":[]},{"note":null,"status":"ok","vendor":"antigravity","windows":[{"name":"周","observed_at":"2026-11-29T23:25:01+01:00","pct":18.0,"remaining_text":"18%","reset_at":"12-04 12:00"}]}]},"sources":{"boards":{"lane":"slow","observed_at":"2026-11-29T23:25:01+01:00","status":"ok","ttl":25.0},"config":{"lane":"slow","observed_at":"2026-11-29T23:25:01+01:00","status":"ok","ttl":60.0},"fleet":{"lane":"fast","observed_at":"2026-11-29T23:25:01+01:00","status":"ok","ttl":2.5},"local":{"lane":"fast","observed_at":"2026-11-29T23:25:01+01:00","status":"ok","ttl":2.5},"plugins":{"lane":"slow","observed_at":"2026-11-29T23:25:01+01:00","status":"ok","ttl":60.0},"quota":{"lane":"slow","observed_at":"2026-11-29T23:25:01+01:00","status":"ok","ttl":90.0},"sessions":{"lane":"fast","observed_at":"2026-11-29T23:25:01+01:00","status":"ok","ttl":2.5}},"version":"hive/1"};</script>
+<script>const DEMO_JSON = {"bees":[{"fresh":true,"id":"proc-codex-4242","kind":"codex","mode":"headless","name":"codex #4242","observed_at":"2026-11-30T03:23:15+01:00","source":"local_proc","status":"working","zone":"working"},{"fresh":true,"id":"proc-devin-5311","kind":"devin","mode":"interactive","name":"devin #5311","observed_at":"2026-11-30T03:23:15+01:00","source":"local_proc","status":"working","zone":"working"},{"animated":true,"board_urls":{"demo/example#1":"https://example.invalid/demo/example/issues/1"},"boards":["demo/example#1"],"class":"working","comment_url":"https://example.invalid/demo/example/issues/1","fresh":true,"id":"pane-w1:p1","kind":"claude","labels":{},"model":"Claude · demo","name":"蜂后 · #1","observed_at":"2026-11-30T03:23:15+01:00","pane":"w1:p1","queen_reported_at":"2026-11-30T03:23:15+01:00","role":"coordinator","source":"fleet","sources":["board","fleet"],"status":"working","title":"分派 W2 蜂巢驾驶舱","workspace":"w1","workspace_label":"demo 蜂巢","zone":"working"},{"class":"waiting","fresh":true,"id":"pane-w1:p2","kind":"claude","labels":{"waiting":"waiting E074 ~6:45"},"name":"scout","observed_at":"2026-11-30T03:23:15+01:00","pane":"w1:p2","source":"fleet","status":"idle","title":"等 E074 的远端结果","workspace":"w1","workspace_label":"demo 蜂巢","zone":"attention"},{"class":"working","fresh":true,"id":"pane-w1:p3","kind":"codex","labels":{"need":"等拍板：W3 是否合并"},"name":"guard","observed_at":"2026-11-30T03:23:15+01:00","pane":"w1:p3","source":"fleet","status":"working","title":"评审措辞等你拍板","workspace":"w1","workspace_label":"demo 蜂巢","zone":"attention"},{"fresh":false,"id":"session-rest-01","kind":"claude","model":"Claude · demo","name":"rest-01","observed_at":"2026-11-30T03:23:15+01:00","role":"worker","source":"session","status":"sleeping","zone":"resting"},{"animated":false,"block_key":"2","board":"demo/example#1","board_recorded":true,"board_state":"working","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":null,"fresh":false,"generation":1,"id":"board-demo/example#1#2","kind":"claude","model":"Claude · demo","name":"demo bee-2","observed_at":"2026-11-30T03:23:15+01:00","role":"worker","source":"board","status":"working","title":"演示块 · 进行中的接线","zone":"working"},{"animated":false,"block_key":"3","board":"demo/example#1","board_recorded":true,"board_state":"blocked","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":"https://example.invalid/demo/example/issues/1#delivered","fresh":false,"generation":1,"id":"board-demo/example#1#3","kind":"codex","model":"Codex · demo","name":"demo bee-3","observed_at":"2026-11-30T03:23:15+01:00","role":"worker","source":"board","status":"blocked","title":"演示块 · 等拍板的合并","zone":"attention"}],"boards":[{"blocks":[{"blocked_gate":null,"blocked_reason":null,"comment_url":null,"deliverable_url":null,"generation":1,"key":"1","state":"done","title":"演示块 · 已完成的骨架","updated_at":"2026-11-30T03:23:15+01:00","worker_label":"claude/demo · bee-1"},{"blocked_gate":null,"blocked_reason":null,"comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":null,"generation":1,"key":"2","state":"working","title":"演示块 · 进行中的接线","updated_at":"2026-11-30T03:23:15+01:00","worker_label":"claude/demo · bee-2"},{"blocked_gate":"merge","blocked_reason":"等你拍板：演示硬闸是否放行","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":"https://example.invalid/demo/example/issues/1#delivered","generation":1,"key":"3","state":"blocked","title":"演示块 · 等拍板的合并","updated_at":"2026-11-30T03:23:15+01:00","worker_label":"codex/demo · bee-3"}],"board":"demo/example#1","observed_at":"2026-11-30T03:23:15+01:00","plan_id":"demo-plan","reason":"","status":"ok","summary":{"blocked":1,"done":1,"total":3,"working":1},"title":"演示看板 · demo board","url":"https://example.invalid/demo/example/issues/1"}],"collecting":[],"config":{"observed_at":"2026-11-30T03:23:15+01:00","sections":[{"columns":["角色","选择","来源"],"heading":"阵容 · 本机默认","rows":[["工蜂","Claude 子代理，否则 Devin","内置默认（queen/references/lineup.md）"],["守卫蜂","claude / haiku","内置默认（queen/references/lineup.md）"],["侦察蜂","verify-review.md 的第一个侦察蜂","内置默认（queen/references/lineup.md）"]]},{"columns":["类别","范围","合并前要的记录"],"heading":"合并规则 · queen demo","note":"演示数据","rows":[["第 1 类","docs/tests/tooling","guard 蜂跑测试"],["第 2 类","产品代码","guard + scout 评审"],["第 3 类","公开界面与安全","用户在 PR 上亲自验收"]]}],"status":"ok"},"coverage":{"boards":{"configured":true,"connected":true,"note":"","partial":false},"panes":{"connected":true},"processes":{"connected":true},"sessions":{"mode":"demo","note":"演示蜂巢 — 展示用数据，不是真实蜂群。"}},"etag":"\"2e6a6428a2443bb526b40fa0\"","gate":{"cores":8,"io_avg10":4.2,"io_max":30.0,"io_state":"ok","limit":8.0,"load":3.4,"load_factor":1.0,"observed_at":"2026-11-30T03:23:15+01:00","reason":null,"source":"演示数据","verdict":"ok"},"mode":"demo","needs_you":[{"agent":"codex","id":"need-pane-w1:p3","observed_at":"2026-11-30T03:23:15+01:00","pane":"w1:p3","reason":"标签 need: 等拍板：W3 是否合并","source":"fleet","title":"评审措辞等你拍板","workspace":"w1","workspace_label":"demo 蜂巢"},{"block_key":"3","board":"demo/example#1","gate":"merge","generation":1,"id":"demo/example#1::demo-need-3","observed_at":"2026-11-30T03:23:15+01:00","reason":"等你拍板：演示硬闸是否放行","source":"board","title":"演示块 · 等拍板的合并","url":"https://example.invalid/demo/example/issues/1"}],"observed_at":"2026-11-30T03:23:15+01:00","plugins":[{"id":"demo-board","observed_at":"2026-11-30T03:23:15+01:00","section_count":2,"status":"ok","title":"演示面板 · demo panel"}],"quota":{"observed_at":"2026-11-30T03:23:15+01:00","reason":null,"status":"partial","vendors":[{"note":null,"status":"ok","vendor":"claude","windows":[{"name":"5h","observed_at":"2026-11-30T03:23:15+01:00","pct":72.0,"remaining_text":"72%","reset_at":"12-01 01:00"}]},{"note":null,"status":"ok","vendor":"codex","windows":[{"name":"日","observed_at":"2026-11-30T03:23:15+01:00","pct":41.0,"remaining_text":"41%","reset_at":"11-30 08:00"},{"name":"周","observed_at":"2026-11-30T03:23:15+01:00","pct":63.0,"remaining_text":"63%","reset_at":"12-05 08:00"}]},{"note":"未知 · 该版本的读取方式仅支持 macOS","status":"unavailable","vendor":"devin","windows":[]},{"note":null,"status":"ok","vendor":"antigravity","windows":[{"name":"周","observed_at":"2026-11-30T03:23:15+01:00","pct":18.0,"remaining_text":"18%","reset_at":"12-04 12:00"}]}]},"sources":{"boards":{"lane":"slow","observed_at":"2026-11-30T03:23:15+01:00","status":"ok","ttl":25.0},"config":{"lane":"slow","observed_at":"2026-11-30T03:23:15+01:00","status":"ok","ttl":60.0},"fleet":{"lane":"fast","observed_at":"2026-11-30T03:23:15+01:00","status":"ok","ttl":2.5},"local":{"lane":"fast","observed_at":"2026-11-30T03:23:15+01:00","status":"ok","ttl":2.5},"plugins":{"lane":"slow","observed_at":"2026-11-30T03:23:15+01:00","status":"ok","ttl":60.0},"quota":{"lane":"slow","observed_at":"2026-11-30T03:23:15+01:00","status":"ok","ttl":90.0},"sessions":{"lane":"fast","observed_at":"2026-11-30T03:23:15+01:00","status":"ok","ttl":2.5}},"version":"hive/1"};</script>
 <script>
 const TOKEN = '__WIZARD_TOKEN__';
 // Static snapshot (docs/demo/index.html declares DEMO_JSON first): replay it,
@@ -221,20 +222,35 @@ const btn = (label, onclick, cls) => { const b = $('button', cls, label); b.oncl
 let last = [], logs = {}, shut = {}, busy = null, showCmd = {}, booted = false;
 
 // Only fixed SVG markup goes through innerHTML; all source data uses textContent.
-function bee(crowned = false, sleeping = false) {
+// Body+wings are one static subtree for the card's whole life; crown and Zzz are
+// their own <g> nodes so a later poll can toggle them without re-stamping the svg
+// (which would restart the flutter keyframes).
+function bee() {
   const holder = $('span');
   holder.innerHTML = `<svg class="bee" viewBox="0 0 40 40" shape-rendering="crispEdges" aria-hidden="true">
-    ${crowned ? '<path fill="#efd17c" d="M13 5h3v3h3V4h3v4h3V5h3v7H13z"/><path fill="#a58138" d="M13 11h15v2H13z"/>' : ''}
-    ${sleeping ? '<text class="sleep" x="28" y="8">z</text><text class="sleep" x="33" y="3">z</text>' : ''}
     <g class="bee-body"><g class="wings" fill="#b8c9c5"><path d="M16 17v-6h3V8h5v6h-3v5z"/><path d="M24 18v-5h3v-3h5v6h-4v4z"/></g>
     <path fill="#090e0b" d="M10 18h5v-3h11v3h6v4h3v10h-4v4H15v-3h-5z"/>
     <path fill="currentColor" d="M12 20h5v-3h7v3h6v4h3v6h-4v4H16v-3h-4z"/>
     <path fill="#090e0b" d="M21 18h3v16h-3zM28 21h3v11h-3zM13 23h3v3h-3z"/>
     <path fill="#fff" opacity=".55" d="M13 20h5v2h-5zM18 18h3v2h-3z"/>
     <path fill="#090e0b" d="M7 25h5v3H7zM16 34h3v3h-3zM25 34h3v3h-3z"/></g></svg>`;
-  return holder.firstChild;
+  const svg = holder.firstChild;
+  const mk = t => document.createElementNS
+    ? document.createElementNS('http://www.w3.org/2000/svg', t) : document.createElement(t);
+  const crown = mk('g'), sleep = mk('g');
+  crown.innerHTML = '<path fill="#efd17c" d="M13 5h3v3h3V4h3v4h3V5h3v7H13z"/><path fill="#a58138" d="M13 11h15v2H13z"/>';
+  sleep.innerHTML = '<text class="sleep" x="28" y="8">z</text><text class="sleep" x="33" y="3">z</text>';
+  return { svg, crown, sleep };
 }
-document.getElementById('hero-bee').append(bee());
+const onSvg = (n, svg) => (n.parentNode || n.parent) === svg;
+function beeDeco(card, crowned, sleeping) {
+  const d = card._deco;
+  if (onSvg(d.crown, d.svg) === crowned && onSvg(d.sleep, d.svg) === sleeping) return;
+  d.crown.remove(); d.sleep.remove();
+  if (sleeping) d.svg.insertBefore(d.sleep, d.svg.firstChild);
+  if (crowned) d.svg.insertBefore(d.crown, d.svg.firstChild);   // crown, sleep, body
+}
+document.getElementById('hero-bee').append(bee().svg);
 
 function view(name) {
   const isSwarm = name === 'swarm';
@@ -288,7 +304,8 @@ async function pollHive(force) {
   try {
     if (DEMO) {                           // snapshot: re-render once (or on Refresh)
       if (force || lastPayload !== DEMO) { lastPayload = DEMO; renderHive(DEMO); }
-      return setLive('SNAPSHOT');
+      return setLive(DEMO.collecting && DEMO.collecting.length
+        ? 'SNAPSHOT · STALE (' + DEMO.collecting.join(',') + ')' : 'SNAPSHOT');
     }
     const headers = { 'X-Wizard-Token': TOKEN };
     if (hive.etag && !force) headers['If-None-Match'] = hive.etag;
@@ -451,6 +468,8 @@ function beeFill(card, b, zone) {
   card.onclick = () => openDrawer(b);
   card.onkeydown = e => { if (e.key === 'Enter') openDrawer(b); };
   card.style.setProperty('--bee', VC[b.kind] || FALLBACK[(b.id || '').length % FALLBACK.length]);
+  beeDeco(card, b.role === 'coordinator' || /queen|蜂后/i.test(b.name || ''),
+          zone === 'resting' && ['sleeping', 'idle'].includes(b.status));
   const p = card._p;
   p.name.textContent = b.name || '?';
   p.badges.replaceChildren(...beeBadges(b));
@@ -471,9 +490,8 @@ function beeCard(b, zone) {
   card._p = { name: $('h3'), badges: $('div'), status: $('div', 'bee-status'),
               model: $('span', 'model'), state: $('span', 'state') };
   info.append(card._p.name, card._p.badges, card._p.status);
-  const crowned = b.role === 'coordinator' || /queen|蜂后/i.test(b.name || '');
-  const sleeping = zone === 'resting' && ['sleeping', 'idle'].includes(b.status);
-  top.append(bee(crowned, sleeping), info);
+  card._deco = bee();
+  top.append(card._deco.svg, info);
   const foot = $('div', 'member-foot');
   foot.append(card._p.model, card._p.state);
   card.append(top, foot);
@@ -502,6 +520,16 @@ function renderChambers(d) {
       chamberEls.set(zone, ch = { sec, grid, cnt });
     }
     ch.cnt.textContent = String(bees.length);
+    // Evict bees that left this chamber (or the hive) before reordering: a stale
+    // card sitting in a survivor's slot would force it through a DOM move —
+    // restarting its flutter animation and any focus it held — for nothing.
+    const staying = new Set();
+    for (const b of bees) {
+      const e = beeEls.get(b.id);
+      if (e && e.zone === zone) staying.add(e.card);
+    }
+    for (const c of [...ch.grid.children])
+      if (!staying.has(c)) c.remove();
     bees.forEach((b, i) => {
       let e = beeEls.get(b.id);
       if (e && e.zone === zone) beeFill(e.card, b, zone);

@@ -130,7 +130,7 @@ musehive --stop                # stop the running console; refused while a setup
 Three steps on any machine that already runs a checkout:
 
 ```sh
-git -C ~/projects/tools/musehive/musehive pull --ff-only origin main   # your checkout path
+git -C ~/musehive pull --ff-only origin main   # your checkout path
 musehive --stop                                                      # or the page's Stop console
 musehive                                                             # restart; the tokenized URL changes every start
 ```
@@ -145,7 +145,7 @@ reconnects — the token is per start, by design.
 The same three steps work over ssh on another machine:
 
 ```sh
-ssh <host> 'cd ~/projects/tools/musehive/musehive && git pull --ff-only origin main'
+ssh <host> 'cd ~/musehive && git pull --ff-only origin main'
 ssh <host> '~/.local/bin/musehive --stop'
 ssh <host> 'nohup ~/.local/bin/musehive --no-open --port 8765 \
   > ~/.local/state/musehive/musehive.log 2>&1 &'
