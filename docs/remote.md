@@ -82,3 +82,29 @@ In short: one Tailscale per real system; WSL goes with the Windows it runs on; a
 | DNS | Windows writes WSL's `/etc/resolv.conf`; newer versions also tunnel DNS | Tailscale's MagicDNS writes the same file, and each may overwrite the other |
 | Routes | WSL's traffic to 100.x goes through Windows, and Windows' Tailscale | WSL's Tailscale takes 100.x too: two ways to the same addresses |
 | Outside | the institute network, a VPN you may turn on | one more layer, which makes it harder still to tell which layer a fault is in |
+
+## 📱 iPad or phone: read-only hive cockpit (Tailscale Serve)
+
+**One-line shortcut:** `python3 scripts/hive_up.py` (crowns the queen, starts 8766, sets up Tailscale Serve, probes it end to end).
+
+A fixed-address, strictly read-only view of the swarm roster for a phone or iPad. The page still listens on `127.0.0.1` only; Tailscale Serve carries it onto your private tailnet.
+
+1. **Host (WSL):** start the read-only mode on a fixed port. It never drifts to another port; if 8766 is taken it stops with an error.
+
+   ```bash
+   python3 wizard.py --remote-readonly --port 8766 --no-open
+   ```
+
+2. **Host (Windows PowerShell):** forward it to the tailnet.
+
+   ```powershell
+   tailscale serve --bg --https=8766 http://127.0.0.1:8766
+   tailscale serve status
+   tailscale serve --https=8766 off   # to close it
+   ```
+
+3. **Phone / iPad:** install Tailscale, sign in to the same account, open `https://<machine>.<tailnet>.ts.net:8766/`. Bookmark it or "Add to Home Screen". The address stays the same after the service restarts. Use `--allow-host <name>` if you reach it under another name.
+
+4. **Safety:** reachable only on your Tailscale private network; purely read-only (every POST and plugin expansion is refused with 403, no token is put in the page); never use `tailscale funnel`; no public port is opened.
+
+To run it as a one-step skill, symlink this repo's `skills/hive-up` into a client skills folder, e.g. `ln -sT "$PWD/skills/hive-up" ~/.claude/skills/hive-up`.

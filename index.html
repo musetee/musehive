@@ -108,9 +108,21 @@ pre { background:var(--code); color:var(--green); border-radius:6px; padding:12p
 .segs { display:inline-flex; gap:2px; }
 .seg { display:inline-block; width:9px; height:9px; background:#2a3129; border-radius:2px; }
 .seg.on { background:var(--green); } .segs.warn .seg.on { background:var(--amber); } .segs.bad .seg.on { background:#e07a6a; }
+.mp-card { grid-column:1/-1; } .mp-group { color:#788475; font-size:10px; letter-spacing:.5px; margin:12px 0 6px; } .mp-group:first-child { margin-top:0; }
+.mp-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:8px; }
+.mp-chip { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; align-items:center; min-width:0; border:1px solid var(--line); background:var(--code); border-radius:8px; padding:8px 10px; }
+.mp-chip.off { opacity:.6; border-style:dashed; }
+.mp-open { display:flex; align-items:center; gap:8px; min-width:0; color:var(--text); text-decoration:none; font-size:12px; }
+.mp-open b { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .mp-ext { color:var(--sub); font-size:10px; }
+.mp-ico { flex:none; width:24px; height:24px; display:grid; place-items:center; border:1px solid var(--line); border-radius:6px; background:#141815; } .mp-ico svg { width:14px; height:14px; }
+a.mp-open:hover b { color:var(--accent); } a.mp-open:hover .mp-ico { border-color:currentColor; } a.mp-open:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.mp-st { color:var(--sub); font-size:10px; white-space:nowrap; font-variant-numeric:tabular-nums; } .mp-st:before { content:'●'; margin-right:4px; }
+.mp-st.ok:before { color:var(--green); } .mp-st.cool, .mp-st.cool:before { color:var(--amber); } .mp-st.off:before { content:'○'; }
+.mp-meta { grid-column:1/-1; color:var(--sub); font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .mp-card .fuel-meta { margin:12px 0 0; }
 .chamber { margin-bottom:24px; }
 .chamber-head { display:flex; align-items:baseline; gap:10px; margin:0 0 12px; }
 .chamber-head h3 { font-size:13px; margin:0; font-weight:550; }
+.resting-toggle { margin-top:8px; background:none; border:1px solid var(--sub); color:var(--sub); border-radius:6px; padding:3px 10px; font-size:11px; cursor:pointer; }
 .chamber-head .cnt { color:var(--sub); font-size:11px; }
 .bee-card { background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; cursor:pointer; transition:border-color .15s; }
 .bee-card:hover { border-color:#47523f; } .bee-card:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
@@ -199,6 +211,7 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
     <div class="telemetry">
       <div class="tcard"><h3>负载与 IO · Gate</h3><div id="pulse-body"><div class="fuel-note">collecting…</div></div></div>
       <div class="tcard"><h3>额度 · Quota fuel</h3><div id="fuel-body"><div class="fuel-note">collecting…</div></div></div>
+      <div class="tcard mp-card" id="model-pool" hidden><h3>模型池 · Model pool</h3><div id="model-pool-body"></div></div>
     </div>
     <div class="section-title"><h2>蜂巢 <span class="pill" id="hive-mode">READ ONLY</span> <span class="pill live-paused" id="live-pill">PAUSED</span></h2><button class="soft" id="hive-refresh" onclick="pollHive(true)">Refresh</button></div>
     <div id="board-strip"></div>
@@ -212,6 +225,7 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
 </main></div></div>
 <script>
 const TOKEN = '__WIZARD_TOKEN__';
+const REMOTE_READONLY = '__REMOTE_READONLY__' === 'true';
 // Static snapshot (docs/demo/index.html declares DEMO_JSON first): replay it,
 // never fetch — there is no backend behind a published page.
 const DEMO = typeof DEMO_JSON !== 'undefined' ? DEMO_JSON : null;
@@ -267,7 +281,7 @@ function view(name) {
 const hive = { etag: null, timer: null, on: false, inflight: false };
 const pluginDetails = new Map();   // pid -> {state:'loading'|'ok'|'error', panel, error}
 let lastPayload = null;
-const SRC = { fleet: 'herdr 窗格', local_proc: '本机进程', session: '会话记录', board: '看板记录' };
+const SRC = { fleet: 'herdr 窗格', local_proc: '本机进程', session: '会话记录', board: '看板记录', swarm_status: '任务状态' };
 const VC = { claude: '#ec9e8f', codex: '#8fcea7', devin: '#82c9ca', agy: '#e8cd70',
              antigravity: '#e8cd70', gemini: '#e8cd70' };
 const FALLBACK = ['#dfed96', '#e9ae6c', '#aaa5e2', '#d5c08d'];
@@ -277,7 +291,8 @@ const CHAMBERS = [['working', '工作中 · Working'], ['attention', '等你与�
 function shortTime(iso) { return typeof iso === 'string' && iso.length >= 19 ? iso.slice(11, 19) : (iso || ''); }
 function srcLabel(b) {
   const srcs = b.sources && b.sources.length > 1 ? b.sources : [b.source];
-  return srcs.map(s => SRC[s] || s).join(' + ');
+  const plain = b.source === 'local_proc' && srcs.length === 1 && b.role !== 'coordinator' && b.role !== 'queen';
+  return plain ? '本机普通会话' : srcs.map(s => SRC[s] || s).join(' + ');
 }
 function setLive(t) {
   const p = document.getElementById('live-pill');
@@ -328,8 +343,8 @@ async function pollHive(force) {
 
 function renderHive(d) {
   document.getElementById('hive-mode').textContent = d.mode === 'demo' ? 'DEMO · READ ONLY' : 'LIVE · READ ONLY';
-  renderDock(d); renderPulse(d.gate); renderFuel(d.quota);
-  renderBoards(d); renderChambers(d); renderSecondary(d);
+  renderDock(d); renderPulse(d.gate); renderFuel(d.quota); renderModelPool(d);
+  lastData = d; renderBoards(d); renderChambers(d); renderSecondary(d);
   const c = d.coverage || {}, bits = [];
   bits.push(c.panes && c.panes.connected ? '窗格已接入' : '窗格未接入');
   bits.push('进程读数' + (c.processes && c.processes.connected ? ' ✓' : ' —'));
@@ -373,7 +388,7 @@ function renderDock(d) {
     const card = $('div', 'ny-card'), body = $('div');
     body.style.flex = '1'; body.style.minWidth = '0';
     body.append($('div', 'ny-why', n.reason || '等你'));
-    const isBoard = n.source === 'board';
+    const isBoard = n.source === 'board', isTodo = n.source === 'todo';
     body.append($('div', 'ny-meta', isBoard
       ? [n.board, n.block_key ? '#' + n.block_key : '', n.title,
          shortTime(n.observed_at)].filter(Boolean).join(' · ')
@@ -381,9 +396,10 @@ function renderDock(d) {
          shortTime(n.observed_at)].filter(Boolean).join(' · ')));
     const pill = isBoard
       ? $('span', 'ny-gate', '看板 · 硬闸 ' + (n.gate || '未标闸'))
+      : isTodo ? $('span', 'ny-gate', '待办')   // optional scripts/boss_todo.py queue
       : $('span', 'bee-src', SRC[n.source] || n.source || '?');
     // Only a real http(s) link is ever rendered — anything else keeps Copy.
-    if (isBoard && typeof n.url === 'string' && /^https?:\/\//.test(n.url)) {
+    if ((isBoard || isTodo) && typeof n.url === 'string' && /^https?:\/\//.test(n.url)) {
       const a = $('a', 'ny-link', '打开 GitHub ↗');
       a.href = n.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
       card.append(pill, body, a);
@@ -449,33 +465,109 @@ function renderFuel(q) {
   card.replaceChildren(...q.vendors.map(fuelRow));
 }
 
+// ----- model pool card (optional scripts/model_pool.py; hidden when it is gone) -----
+// The icons are fixed 16px pixel glyphs, the only innerHTML here. Every string from
+// the JSON goes through textContent, and a link is made only for an address mpHref passes.
+const MP_ICON = {
+  claude: 'M7 1h2v4H7zM7 11h2v4H7zM1 7h4v2H1zM11 7h4v2h-4zM3 3h2v2H3zM11 3h2v2h-2zM3 11h2v2H3zM11 11h2v2h-2zM6 6h4v4H6z',
+  codex: 'M2 3h2v2H2zM4 5h2v2H4zM6 7h2v2H6zM4 9h2v2H4zM2 11h2v2H2zM9 11h5v2H9z',
+  'antigravity/gemini': 'M7 1h2v4h2v2h4v2h-4v2H9v4H7v-4H5V9H1V7h4V5h2z',
+  antigravity: 'M7 2h2v2h2v2h2v2h-3v6H6V8H3V6h2V4h2z',
+  devin: 'M3 2h7v2h2v2h1v4h-1v2h-2v2H3zM6 5v6h3V9h1V7H9V5z',
+  other: 'M5 2h6v2h2v2h2v4h-2v2h-2v2H5v-2H3v-2H1V6h2V4h2z',
+};
+const MP_ROLE = { worker: '工', guard: '守', scout: '侦' };
+const MP_SOURCE = { config: '配置文件', builtin: '内置默认', demo: '演示' };
+// One vendor serving several pools: a pool reads only the windows that are its own.
+const MP_SPLIT = { antigravity: { agy_gemini: /gemini/i, agy_claude: /claude|gpt/i } };
+// Second check behind the script's allowlist: https, a plain host (so no user@),
+// then printable ASCII without spaces, control characters or quotes.
+const MP_HREF = /^https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?(?:[\/?#](?:(?![<>"'`\\])[!-~])*)?$/;
+const mpHref = u => typeof u === 'string' && u.length <= 300 && MP_HREF.test(u);
+const mpOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined, mpList = v => Array.isArray(v) ? v : [];
+
+function mpState(p, quota, floors) {
+  // Read like the swarm router: at or under a floor is a cooldown, and one missing
+  // window falls back to the other. Under a shared vendor (agy) a pool with no
+  // window of its own is unknown: it never borrows a sibling pool's reading.
+  const v = mpList((quota || {}).vendors).find(x => x && x.vendor === p.vendor) || {};
+  const split = mpOwn(MP_SPLIT, p.vendor), own = split && mpOwn(split, p.id);
+  const wins = mpList(v.windows).filter(w => w && typeof w.pct === 'number'
+    && (!split || (own && own.test(String(w.name)))));
+  const pick = re => (wins.find(w => re.test(w.name)) || {}).pct;
+  const r5 = pick(/5h|session/i), r7 = pick(/7d|week|周/i), txt = n => n == null ? '无读数' : n + '%';
+  const tip = '5h ' + txt(r5) + ' · 7d ' + txt(r7), low = Math.round(Math.min(r5 ?? 100, r7 ?? 100)) + '%';
+  if (r5 == null && r7 == null) return ['unk', '未知', v.note || tip];
+  if (r5 <= floors.r5h || r7 <= floors.r7d) return ['cool', '冷却 ' + low, tip];
+  return ['ok', (r5 == null ? '仅7d ' : r7 == null ? '仅5h ' : '可用 ') + low, tip];
+}
+
+function mpChip(p, quota, floors) {
+  const link = mpHref(p.url);
+  const chip = $('div', 'mp-chip' + (p.enabled ? '' : ' off'));
+  const open = $(link ? 'a' : 'span', 'mp-open'), ico = $('span', 'mp-ico');
+  if (link) { open.href = p.url; open.target = '_blank'; open.rel = 'noopener noreferrer'; open.title = '打开官方额度/充值页'; }
+  ico.innerHTML = '<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="'
+    + (mpOwn(MP_ICON, p.vendor + '/' + p.family) || mpOwn(MP_ICON, p.vendor) || MP_ICON.other) + '"/></svg>';
+  ico.style.color = mpOwn(VC, p.vendor) || mpOwn(VC, p.family) || FALLBACK[0];
+  open.append(ico, $('b', '', p.label || p.id || '?'));
+  if (link) open.append($('span', 'mp-ext', '↗'));
+  const [cls, text, tip] = p.enabled ? mpState(p, quota, floors) : ['off', '未启用', '这个池没有启用'];
+  const st = $('span', 'mp-st ' + cls, text), roles = mpList(p.roles).map(r => mpOwn(MP_ROLE, r) || r).join('/');
+  st.title = tip;
+  chip.append(open, st, $('div', 'mp-meta mono', [p.model, roles].filter(Boolean).join(' · ')));
+  return chip;
+}
+
+function renderModelPool(d) {
+  const card = document.getElementById('model-pool'), body = document.getElementById('model-pool-body');
+  const mp = d.model_pool || {}, parts = [], floors = mp.floors || {};
+  card.hidden = mp.status !== 'ok' && mp.status !== 'error';      // module removed or not read yet
+  if (mp.status === 'error') parts.push($('div', 'board-err', '! 模型池配置读不了' + (mp.reason ? ' · ' + mp.reason : '')));
+  if (mp.status === 'ok') for (const [title, raw] of [['使用中 · Active', mp.active], ['未使用 · Unused', mp.unused]]) {
+    const list = mpList(raw).filter(p => p && typeof p === 'object'), grid = $('div', 'mp-grid');
+    grid.append(...list.map(p => mpChip(p, d.quota, floors)));
+    parts.push($('div', 'mp-group', title + ' · ' + list.length), list.length ? grid : $('div', 'fuel-note', '无'));
+  }
+  parts.push($('div', 'fuel-meta', ['来源 ' + (mpOwn(MP_SOURCE, mp.source) || '?'), ...(mp.status !== 'ok' ? [] : [floors.r5h != null && floors.r7d != null
+    && '冷却线 5h ≤' + floors.r5h + '% · 7d ≤' + floors.r7d + '%', '只读 · 点图标打开官方额度/充值页'])].filter(Boolean).join(' · ')));
+  body.replaceChildren(...parts);
+}
+
 const chamberEls = new Map();   // zone -> {sec, grid, cnt}; sections stay mounted
 const beeEls = new Map();       // b.id -> {card, zone}; live cards keep their node
+let lastData = null;
+let restingExpanded = false;     // user's choice survives the 3 s polls
+const RESTING_CAP = 4;
+let taskStatusEl = null;        // {sec, body} when task_status shows empty/error
 
 function beeBadges(b) {
   const out = [$('span', 'bee-src', srcLabel(b))];
   if (b.role === 'coordinator') out.unshift($('span', 'bee-src queen', '蜂后 · COORDINATOR'));
+  if (b.source === 'swarm_status')
+    out.unshift($('span', 'bee-src' + (b.role === 'queen' ? ' queen' : ''), b.role_label || '任务蜂'));
   return out;
 }
 
 function beeFill(card, b, zone) {
   // Patch text and handlers in place — never touch the svg or replace the node:
   // that would restart the flutter keyframes on every 3 s poll.
+  const isTask = b.source === 'swarm_status';
   const live = zone === 'working' && b.fresh && b.animated !== false;
   const cls = 'bee-card ' + zone + (live ? ' bee-live' : '');
   if (card.className !== cls) card.className = cls;   // className writes only on real change
   card.onclick = () => openDrawer(b);
   card.onkeydown = e => { if (e.key === 'Enter') openDrawer(b); };
   card.style.setProperty('--bee', VC[b.kind] || FALLBACK[(b.id || '').length % FALLBACK.length]);
-  beeDeco(card, b.role === 'coordinator' || /queen|蜂后/i.test(b.name || ''),
+  beeDeco(card, b.role === 'coordinator' || b.role === 'queen' || /queen|蜂后/i.test(b.name || ''),
           zone === 'resting' && ['sleeping', 'idle'].includes(b.status));
   const p = card._p;
-  p.name.textContent = b.name || '?';
+  p.name.textContent = isTask ? (b.task_id || b.id || '?') : (b.name || '?');
   p.badges.replaceChildren(...beeBadges(b));
   p.status.textContent = [b.status, b.class && b.class !== b.status ? b.class : '',
                         b.mode || ''].filter(Boolean).join(' · ');
-  p.model.textContent = b.model && b.model !== 'Model not reported' ? b.model
-    : (b.title || b.workspace_label || '');
+  p.model.textContent = isTask ? (b.model || 'Model not reported')
+    : (b.model && b.model !== 'Model not reported' ? b.model : (b.title || b.workspace_label || ''));
   p.model.title = p.model.textContent;
   p.state.textContent = (b.fresh ? '' : '旧 · ') + (shortTime(b.observed_at) || '—');
 }
@@ -505,31 +597,63 @@ function renderChambers(d) {
   const groups = { working: [], attention: [], resting: [] };
   for (const b of d.bees || []) (groups[b.zone] || groups.resting).push(b);
   const host = document.getElementById('chambers'), seen = new Set(), order = [];
+  const ts = d.task_status;
+  if (ts && (ts.status === 'error' || (ts.status === 'ok' && !ts.count))) {
+    if (!taskStatusEl) {
+      const sec = $('section', 'chamber task-status'), head = $('div', 'chamber-head');
+      const body = $('div', 'empty');
+      head.append($('h3', '', '任务状态 · Tasks'));
+      sec.append(head, body);
+      taskStatusEl = { sec, body };
+    }
+    taskStatusEl.body.textContent = ts.status === 'error' ? '状态暂不可用' : '暂无任务';
+    order.push(taskStatusEl.sec);
+  } else if (taskStatusEl) {
+    taskStatusEl.sec.remove();
+    taskStatusEl = null;
+  }
   for (const [zone, title] of CHAMBERS) {
     const bees = groups[zone];
     if (!bees.length) continue;
     // Crowned coordinators lead their chamber; the rest keep payload order.
-    bees.sort((a, b) => (b.role === 'coordinator') - (a.role === 'coordinator'));
+    const rank = b => (b.role === 'coordinator' || b.role === 'queen') ? 0 : b.source === 'swarm_status' ? 1 : 2;
+    bees.sort((a, b) => rank(a) - rank(b));
+    const total = bees.length;
+    let shown = bees;
+    if (zone === 'resting' && total > RESTING_CAP) {
+      const t = b => String(b.observed_at || b.started || '');
+      shown = [...bees].sort((a, b) => t(b) < t(a) ? -1 : t(b) > t(a) ? 1 : 0);
+      if (!restingExpanded) shown = shown.slice(0, RESTING_CAP);
+    }
     let ch = chamberEls.get(zone);
     if (!ch) {
       const sec = $('section', 'chamber'), head = $('div', 'chamber-head'), grid = $('div', 'bees');
       const cnt = $('span', 'cnt');
       head.append($('h3', '', title), cnt);
       sec.append(head, grid);
-      chamberEls.set(zone, ch = { sec, grid, cnt });
+      chamberEls.set(zone, ch = { sec, grid, cnt, more: null });
     }
-    ch.cnt.textContent = String(bees.length);
+    ch.cnt.textContent = String(total);
+    if (shown.length < total || (zone === 'resting' && total > RESTING_CAP)) {
+      if (!ch.more) {
+        ch.more = $('button', 'resting-toggle');
+        ch.more.type = 'button';
+        ch.more.onclick = () => { restingExpanded = !restingExpanded; if (lastData) renderChambers(lastData); };
+        ch.sec.append(ch.more);
+      }
+      ch.more.textContent = restingExpanded ? '收起历史记录' : `展开其余 ${total - RESTING_CAP} 条历史记录`;
+    } else if (ch.more) { ch.more.remove(); ch.more = null; }
     // Evict bees that left this chamber (or the hive) before reordering: a stale
     // card sitting in a survivor's slot would force it through a DOM move —
     // restarting its flutter animation and any focus it held — for nothing.
     const staying = new Set();
-    for (const b of bees) {
+    for (const b of shown) {
       const e = beeEls.get(b.id);
       if (e && e.zone === zone) staying.add(e.card);
     }
     for (const c of [...ch.grid.children])
       if (!staying.has(c)) c.remove();
-    bees.forEach((b, i) => {
+    shown.forEach((b, i) => {
       let e = beeEls.get(b.id);
       if (e && e.zone === zone) beeFill(e.card, b, zone);
       else {
@@ -540,7 +664,7 @@ function renderChambers(d) {
       if (ch.grid.children[i] !== e.card)
         ch.grid.insertBefore(e.card, ch.grid.children[i] || null);
     });
-    while (ch.grid.children.length > bees.length) ch.grid.lastChild.remove();
+    while (ch.grid.children.length > shown.length) ch.grid.lastChild.remove();
     order.push(ch.sec);
   }
   for (const [zone, ch] of chamberEls)
@@ -629,7 +753,9 @@ function openDrawer(b) {
   const boards = b.boards || (b.board ? [b.board] : []);
   const boardLinks = boards.map(bid => ['看板 · ' + bid, (b.board_urls || {})[bid]]);
   fillDrawer(b.name || 'bee', [
-    ['来源', srcLabel(b)], ['类型', b.kind], ['状态', b.status], ['模式', b.mode],
+    ['来源', srcLabel(b)], ['类型', b.kind], ['任务 ID', b.task_id], ['蜂名', b.source === 'swarm_status' ? b.role_label : ''],
+    ['客户端', b.client], ['后端状态', b.task_state], ['仓库', b.repo], ['提交', b.sha],
+    ['空闲秒数', b.idle_seconds], ['退出码', b.exit], ['状态', b.status], ['模式', b.mode],
     ['类别', b.class], ['窗格', b.pane],
     ['工作区', [b.workspace, b.workspace_label].filter(Boolean).join(' · ')],
     ['标题', b.title], ['角色', b.role === 'coordinator' ? 'coordinator · 蜂后' : b.role],
@@ -700,7 +826,8 @@ function renderSecondary(d) {
     head.append($('span', '', [p.title, p.status, shortTime(p.observed_at),
       (p.section_count == null ? '?' : p.section_count) + ' 节'].filter(Boolean).join(' · ')));
     const det = pluginDetails.get(p.id);
-    if (d.mode === 'demo') head.append($('span', 'fuel-note', '演示中不可展开'));
+    if (REMOTE_READONLY) { /* plugin expansion is disabled remotely */ }
+    else if (d.mode === 'demo') head.append($('span', 'fuel-note', '演示中不可展开'));
     else if (det && det.state === 'ok') head.append(btn('收起', () => collapsePlugin(p.id), 'soft'));
     else {
       const b = btn(det && det.state === 'loading' ? '读取中…' : '展开详情',
@@ -766,12 +893,12 @@ function row(s) {
   const r = $('div', 'step ' + (s.ok ? 'ok' : 'bad')), head = $('div', 'head'), txt = $('div', 'txt');
   const act = $('div', 'act');
   txt.append($('div', 'title', s.title), $('div', 'detail', s.detail)); txt.lastChild.title = s.detail;
-  if (s.has_run) {
+  if (s.has_run && !REMOTE_READONLY) {
     const b = btn(busy === s.id ? 'Running…' : s.ok ? 'Run again' : 'Run', () => run(s.id), s.ok ? 'soft' : '');
     b.disabled = busy !== null || DEMO !== null;
     if (DEMO) b.title = 'Demo snapshot — no live backend';
     act.append(b);
-  } else if (s.manual && s.ok) {
+  } else if (s.manual && s.ok && !REMOTE_READONLY) {
     act.append(btn(showCmd[s.id] ? 'Hide cmd' : 'Command', () => { showCmd[s.id] = !showCmd[s.id]; render(last); }, 'soft'));
   }
   head.append($('span', 'badge', s.ok ? '✓' : '!'), txt, act);
@@ -870,6 +997,12 @@ async function stopConsole() {
 }
 
 refresh();
+if (REMOTE_READONLY) {
+  document.getElementById('stop-btn').hidden = true;
+  const badge = $('span', 'pill', '远程只读 · Read-only'); badge.id = 'remote-badge';
+  document.getElementById('console-pill').replaceWith(badge);
+  booted = true; view('swarm');
+}
 </script>
 </body>
 </html>

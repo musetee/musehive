@@ -2,7 +2,7 @@
 """musehive v2: first-boot setup wizard for a computer joining the MuseOS agent swarm. Serves
 index.html on 127.0.0.1 only with a per-launch secret token, runs read-only checks, and serializes
 declared `run` commands from steps.toml."""
-import argparse, fcntl, json, os, re, secrets, signal, subprocess, sys, threading, time, tomllib
+import argparse, fcntl, ipaddress, json, os, re, secrets, signal, subprocess, sys, threading, time, tomllib
 import urllib.error, urllib.request, webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, suppress
@@ -129,7 +129,28 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
     def local(self):
-        return self.headers.get("Host", "").rsplit(":", 1)[0] in ("127.0.0.1", "localhost")
+        return self.host_allowed()
+
+    def host_allowed(self):
+        raw = self.headers.get("Host", "")
+        if not getattr(self.server, "remote_readonly", False):
+            return raw.rsplit(":", 1)[0] in ("127.0.0.1", "localhost")
+        raw = raw.strip().lower()
+        if raw.startswith("["):
+            host = raw[1:].split("]", 1)[0]
+        else:
+            host = raw.rsplit(":", 1)[0] if raw.count(":") == 1 else raw
+        if host in ("127.0.0.1", "localhost") or host in getattr(self.server, "allow_hosts", ()):
+            return True
+        if host.endswith(".ts.net") and host != ".ts.net":
+            return True
+        try:
+            return ipaddress.ip_address(host) in ipaddress.ip_network("100.64.0.0/10")
+        except ValueError:
+            return False
+
+    def remote_ro(self):
+        return getattr(self.server, "remote_readonly", False)
 
     def authed(self, candidate):
         return bool(candidate) and secrets.compare_digest(candidate, self.server.token)
@@ -144,16 +165,21 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local():
             return self.reply(403, {"error": "this page answers only on 127.0.0.1"})
         u = urlsplit(self.path)
+        ro = self.remote_ro()
+        if ro and HIVE_PLUGIN_RE.fullmatch(u.path):
+            return self.reply(403, {"error": "disabled in remote read-only mode"})
         if u.path == "/":
             qtok = parse_qs(u.query).get("token", [""])[0]
-            if not self.authed(qtok):
+            if not ro and not self.authed(qtok):
                 return self.reply(403, {"error": "open the URL with ?token=... printed by wizard.py"})
-            html = (HERE / "index.html").read_text(encoding="utf-8").replace("__WIZARD_TOKEN__", self.server.token)
+            html = (HERE / "index.html").read_text(encoding="utf-8") \
+                .replace("__WIZARD_TOKEN__", "" if ro else self.server.token) \
+                .replace("__REMOTE_READONLY__", "true" if ro else "false")
             return self.reply(200, html.encode("utf-8"), "text/html; charset=utf-8")
         if u.path not in ("/api/status", "/api/roster", "/api/hive") \
                 and not HIVE_PLUGIN_RE.fullmatch(u.path):
             return self.reply(404, {"error": "not found"})
-        if not self.authed(self.headers.get("X-Wizard-Token", "")):
+        if not ro and not self.authed(self.headers.get("X-Wizard-Token", "")):
             return self.reply(403, {"error": "missing or invalid wizard token"})
         if u.path == "/api/roster":
             return self.reply(200, swarm.snapshot(getattr(self.server, "roster_source", None),
@@ -188,6 +214,8 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(code, body)
 
     def do_POST(self):
+        if self.remote_ro():
+            return self.reply(403, {"error": "disabled in remote read-only mode"})
         if not self.local() or not self.authed(self.headers.get("X-Wizard-Token", "")):
             return self.reply(403, {"error": "runs start only from the authenticated wizard page"})
         path = urlsplit(self.path).path
@@ -258,11 +286,16 @@ class Handler(BaseHTTPRequestHandler):
             timer.cancel()
             proc.stdout.close()
 
-def serve(steps_path, port=8765, profile="custom", hive=None):
+def serve(steps_path, port=8765, profile="custom", hive=None, remote_readonly=False, allow_hosts=None):
     try:
         server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     except OSError:
+        if remote_readonly:   # fixed port, fixed URL: never drift
+            raise
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.remote_readonly = bool(remote_readonly)
+    server.allow_hosts = tuple(h.strip().lower() for h in (allow_hosts or ()) if h and h.strip()) \
+        if remote_readonly else ()
     server.steps_path = Path(steps_path)
     server.profile = profile_meta(profile, server.steps_path)
     server.active_run, server.stopping = None, False
@@ -420,7 +453,12 @@ def main(argv=None):
         epilog="Environment: MUSEHIVE_FULL_STEPS overrides where the Full MuseOS profile is "
                "looked up; MUSEHIVE_SKILLS_DIR points the swarm-skills step at a local pack "
                "checkout; MUSEHIVE_BIN_DIR changes where the musehive launcher installs.")
-    ap.add_argument("--port", type=int, default=8765, help="port to try first (default 8765)")
+    ap.add_argument("--port", type=int, default=None,
+                    help="port to try first (default 8765; 8766 with --remote-readonly)")
+    ap.add_argument("--remote-readonly", action="store_true",
+                    help="serve a strictly read-only page for tailscale serve (still 127.0.0.1 only)")
+    ap.add_argument("--allow-host", action="append", default=[],
+                    help="extra Host name to accept in --remote-readonly mode (repeatable)")
     ap.add_argument("--no-open", action="store_true", help="do not open a browser")
     ap.add_argument("--new", action="store_true", help="start another wizard even if one is running")
     ap.add_argument("--stop", action="store_true",
@@ -440,6 +478,23 @@ def main(argv=None):
         load_steps(steps_path)
     except (OSError, ValueError) as e:
         sys.exit(f"{steps_path}: {e}")
+    if args.remote_readonly:
+        port = args.port if args.port is not None else 8766
+        try:
+            server = serve(steps_path, port, profile, remote_readonly=True, allow_hosts=args.allow_host,
+                           hive=hive.live_cache(roster=args.roster, demo=args.demo))
+        except OSError as e:
+            sys.exit(f"musehive: port {port} is not available ({e}); remote read-only mode keeps a fixed port")
+        server.roster_source, server.demo_roster = args.roster, args.demo
+        print(f"musehive remote read-only: http://127.0.0.1:{port}/   (local listen only)\n"
+              f"forward with: tailscale serve --bg --https={port} http://127.0.0.1:{port}   (Ctrl+C stops it)",
+              flush=True)
+        with server, suppress(KeyboardInterrupt):
+            try:
+                server.serve_forever()
+            finally:
+                server.hive.close()
+        return
     mode = {"api_version": API_VERSION, "profile": profile,
             "steps": str(steps_path.resolve()),
             "roster": args.roster and str(Path(args.roster).resolve()), "demo": args.demo}
@@ -449,7 +504,7 @@ def main(argv=None):
                      f"Use that one, stop it (kill {rec['pid']}), or pass --new to start a second one.")
         print(f"musehive wizard already running: {rec['url']}   (pid {rec['pid']})", flush=True)
         return open_browser(rec["url"], args.no_open)
-    server = serve(steps_path, args.port, profile,
+    server = serve(steps_path, args.port if args.port is not None else 8765, profile,
                    hive=hive.live_cache(roster=args.roster, demo=args.demo))
     server.roster_source, server.demo_roster = args.roster, args.demo
     url = record(server, mode) if not args.new else \

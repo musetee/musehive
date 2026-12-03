@@ -113,12 +113,12 @@ python3 wizard.py
 
 musehive runs standalone: it lists the agent CLI processes it finds
 (`claude`, `codex`, `devin`) as live bees, and labels every missing
-source honestly instead of pretending all is calm. The rest of the
-cockpit — the Needs-You dock, queen boards, quota/config panels — is
-fed by the swarm skills pack together with `my-rules` session records
-and herdr. **That pack is not public yet**, so today a new machine gets
-a read-only process console (plus `--demo`). Once the skills land, the
-rest of the cockpit lights up on its own — nothing here has to change.
+source honestly instead of pretending all is calm. Pair it with the
+companion swarm orchestrator [`musetee/muse-swarm`](https://github.com/musetee/muse-swarm)
+(plus optional built-in scripts `scripts/quota.py`, `scripts/model_pool.py`,
+`scripts/boss_todo.py`, and `scripts/hive_up.py`) to light up the full
+cockpit — Needs-You dock, queen boards, quota fuel bars, and model-pool
+status — automatically with zero changes required here.
 
 One hive at a time: a running wizard records its address in
 `$XDG_STATE_HOME/musehive/server.json` (mode 0600 — it holds the token).
@@ -216,10 +216,29 @@ Guides and helper scripts kept from v1:
 - [docs/remote.md](docs/remote.md) · [docs/remote-from-wsl.md](docs/remote-from-wsl.md) · [docs/remote-from-linux.md](docs/remote-from-linux.md)
 - `scripts/ssh-host.sh` · `scripts/herdr-hooks.sh`
 
+## Optional: boss action queue
+
+`scripts/boss_todo.py` keeps the things only you can do in one GitHub issue and shows the open ones in the Needs-You dock (`待办`).
+Point it at the issue with `MUSEHIVE_TODO_ISSUE=<owner>/<repo>#<n>` or one line in `~/.config/swarm-hive/todo`; unset, the source is simply unavailable.
+Agents add with `python3 scripts/boss_todo.py add --key <key> [--min 15] [--url <link>] <title>`; you tick the box on GitHub when done.
+`add` and `sync` move ticked items to a monthly archive comment and fold items untouched for 7 days; the page itself only reads.
+To remove it, delete `scripts/boss_todo.py` and `test_boss_todo.py`.
+
+## Optional: model pool viewer
+
+`scripts/model_pool.py` adds a read-only `模型池 · Model pool` card to the cockpit: the pools the swarm uses and the ones it leaves unused, each with its locked model, its roles and a live state read from the quota card.
+Two pools of one vendor (the AGY Gemini and Claude/GPT pools) each read only their own quota windows; a pool without a reading of its own shows `未知`, never its sibling's number.
+Click a pool's icon or name to open the vendor's own usage or billing page in a new tab; only `https://` addresses become links, checked once by the script and once more by the page.
+It reads the same optional file as the swarm router, `~/.config/swarm-hive/model-pool.json` (`MUSEHIVE_MODEL_POOL` or `--config <path>` point elsewhere), by the router's rules: cooldown floors default to 5% / 5%, and `id`, `client`, `family` and `roles` must be non-empty strings.
+The built-in public defaults show only when no path was named and the default file does not exist; a named path that is missing, an unreadable file and a malformed file all show as an error instead of a guess.
+The page never learns where the file is: the source is shown as one of `config`, `builtin` or `demo`, and an error names a pool by position and a field by name (`pools[0].enabled …`), never a path or a value from the file.
+Check it from a shell with `python3 scripts/model_pool.py [--hive-json]`; nothing in it writes.
+To remove it, delete `scripts/model_pool.py` and `test_model_pool.py`.
+
 ## Test it
 
 ```sh
-python3 -m unittest test_wizard.py test_swarm.py test_hive.py test_board_integration.py
+python3 -m unittest discover -p "test_*.py" -v
 ```
 
 ## Files

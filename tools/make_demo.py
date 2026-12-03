@@ -28,7 +28,7 @@ DEMO_TITLE = "<title>musehive · Demo cockpit</title>"
 # file stays publishable without embedding real hostnames or private
 # repository literals.
 PRIVATE_PATTERNS = (
-    r"musetee[/](?!musehive(?:[^a-z0-9-]|$))",          # only musehive itself is public
+    r"musetee[/](?!(?:musehive|muse-swarm)(?:[^a-z0-9-]|$))",  # only public Muse repos
     r"agent[-_]?memory",                              # private notes repository
     r"agent[-_]?console[-_]?dev",                     # private companion repository
     r"museos[-_]?config",                             # private machine-config repository

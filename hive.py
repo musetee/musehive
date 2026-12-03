@@ -43,10 +43,14 @@ BOARD_TTL = 25.0         # queen board fold: upstream ≤5 s + 25 s TTL ≪ 40 s
 FLEET_TIMEOUT = 2.5
 PLUGIN_TIMEOUT, QUOTA_TIMEOUT, CONFIG_TIMEOUT = 20.0, 25.0, 15.0
 BOARD_TIMEOUT = 20.0
+FAST_TIMEOUT = 5.0
+MAX_TASKS = 64
+NOTE_TASKS_EMPTY, NOTE_TASKS_ERROR = "暂无任务", "状态暂不可用"
+ROLE_LABELS = {"queen": "蜂后", "worker": "工蜂", "guard": "守卫蜂", "scout": "侦察蜂"}
 MAX_TITLE, MAX_LABEL = 80, 80
 MAX_PLUGINS = 24
 MAX_BOARDS, MAX_BOARD_BLOCKS, MAX_BOARD_NEEDS = 16, 64, 32
-CLIS = ("claude", "codex", "devin")
+CLIS = ("claude", "codex", "devin", "agy")
 INTERPRETERS = {"node", "nodejs", "bun", "deno", "python", "python3"}
 CODEX_VALUE_FLAGS = {"-p", "--profile", "-m", "--model", "-s", "--sandbox", "-c",
                      "--config", "-C", "--cd", "--cwd", "--add-dir", "-o",
@@ -437,10 +441,18 @@ def run_hive(ctx, only, timeout):
 
 def collect_quota(ctx):
     """Slow source: vendor fuel bars via the swarm-quota hive panel (optional)."""
-    if not ctx.get("hive_script"):
+    qs = ctx.get("quota_script")
+    if not qs and not ctx.get("hive_script"):
         raise Unavailable("swarm-quota 未接入")
     try:
-        arr = run_hive(ctx, "swarm-quota", QUOTA_TIMEOUT)
+        if qs:  # built-in collector, direct call
+            one = json.loads(ctx["run"]([sys.executable, str(qs), "--hive-json"],
+                                        timeout=QUOTA_TIMEOUT + 10))
+            arr = [one] if isinstance(one, dict) else None
+            if arr is None:
+                raise ValueError("quota.py output is not a JSON object")
+        else:  # legacy swarm-hive wrapper
+            arr = run_hive(ctx, "swarm-quota", QUOTA_TIMEOUT)
     except (OSError, subprocess.SubprocessError, RuntimeError, ValueError) as e:
         raise Unavailable(f"swarm-quota 未接入（{type(e).__name__}）") from None
     panel = next((p for p in arr if isinstance(p, dict) and p.get("panel") == "swarm-quota"), None)
@@ -547,6 +559,19 @@ def collect_plugins(ctx):
 
 # ---------- queen boards ------------------------------------------------------
 
+BUILTIN_BOARD_FOLD = Path(__file__).resolve().parent / "scripts" / "board_fold.py"
+BUILTIN_QUOTA = Path(__file__).resolve().parent / "scripts" / "quota.py"
+
+
+def find_quota_script(env=None):
+    """Built-in quota collector: MUSEHIVE_QUOTA_SCRIPT wins, else scripts/quota.py."""
+    env = os.environ if env is None else env
+    if hook := env.get("MUSEHIVE_QUOTA_SCRIPT", "").strip():
+        if (p := Path(hook).expanduser()).is_file():
+            return p
+    return BUILTIN_QUOTA if BUILTIN_QUOTA.is_file() else None
+
+
 def board_fold_script(ctx):
     """Where board_fold.py lives: the ctx hook first (tests/default_ctx), then the
     env override, then beside the swarm-hive hive.py. An explicit-but-missing hook
@@ -564,12 +589,14 @@ def board_fold_script(ctx):
         p = Path(hs).parent / "board_fold.py"
         if p.is_file():
             return p
+    if (p := BUILTIN_BOARD_FOLD).is_file():
+        return p
     return None
 
 
 def find_board_fold_script(env=None, hive_script=None):
     """Discovery for default_ctx: MUSEHIVE_BOARD_FOLD_SCRIPT wins, else the sibling
-    of the resolved swarm-hive hive.py."""
+    of the resolved swarm-hive hive.py, else the built-in scripts/board_fold.py."""
     env = os.environ if env is None else env
     if hook := env.get("MUSEHIVE_BOARD_FOLD_SCRIPT", "").strip():
         p = Path(hook).expanduser()
@@ -579,6 +606,8 @@ def find_board_fold_script(env=None, hive_script=None):
         p = Path(hs).parent / "board_fold.py"
         if p.is_file():
             return p
+    if BUILTIN_BOARD_FOLD.is_file():
+        return BUILTIN_BOARD_FOLD
     return None
 
 
@@ -786,6 +815,128 @@ def collect_boards(ctx):
             "reason": one_line(scrub_home(reason), 160) if reason else None,
             "observed_at": observed, "boards": boards, "bees": bees,
             "needs_you": needs, "problems": problems}
+
+
+def collect_todo(ctx):
+    """Optional boss queue via `scripts/boss_todo.py list --hive-json` (read-only).
+    Script deleted or issue not configured: a clean unavailable, never an error."""
+    script = ctx.get("todo_script")
+    if not script or not Path(str(script)).is_file():
+        return {"status": "unavailable", "needs_you": []}
+    data = json.loads(ctx["run"]([sys.executable, str(script), "list", "--hive-json"],
+                                 timeout=BOARD_TIMEOUT))
+    if not isinstance(data, dict) or data.get("status") != "ok":
+        return {"status": "unavailable", "needs_you": []}
+    return {"status": "ok", "needs_you": [
+        {**clean_board_need(n), "source": "todo"}
+        for n in (data.get("needs_you") or [])[:12] if isinstance(n, dict)]}
+
+
+MODEL_POOL_KEYS = ("status", "configured", "source", "reason", "floors", "active", "unused")
+MODEL_POOL_SOURCES = ("config", "builtin", "demo")
+
+
+def collect_model_pool(ctx):
+    """Optional model-pool card via `scripts/model_pool.py --hive-json` (read-only).
+    Script deleted: a clean unavailable, never an error. No path reaches the page:
+    `source` must be one of the fixed words, a reason that looks like a path is
+    replaced, and a failed run is reported by its exception type alone (its text
+    can hold the script path)."""
+    script = ctx.get("model_pool_script")
+    if not script or not Path(str(script)).is_file():
+        return {"status": "unavailable"}
+    argv = [sys.executable, str(script), "--hive-json", *ctx.get("model_pool_args", ())]
+    try:
+        data = json.loads(ctx["run"](argv, timeout=FAST_TIMEOUT))
+    except Exception as e:                           # noqa: BLE001
+        raise RuntimeError(f"model pool script failed ({type(e).__name__})") from None
+    if not isinstance(data, dict) or data.get("status") not in ("ok", "error") \
+            or data.get("source") not in MODEL_POOL_SOURCES:
+        return {"status": "unavailable"}
+    out = {k: data[k] for k in MODEL_POOL_KEYS if k in data}
+    if "reason" in out and (not isinstance(out["reason"], str)
+                            or re.search(r"[/\\~]", out["reason"])):
+        out["reason"] = "配置有误"
+    return out
+
+
+def _demo_model_pool(ctx):
+    """The script's built-in public defaults: --demo never reads the local config."""
+    return collect_model_pool({"run": default_run, "model_pool_args": ["--demo"],
+                               "model_pool_script": BUILTIN_QUOTA.with_name("model_pool.py")})
+
+
+def find_status_script(env=None):
+    """muse-swarm status.py: an explicit hook wins (even if missing: the query
+    then fails visibly); otherwise the usual per-client skill dirs."""
+    env = os.environ if env is None else env
+    if hook := env.get("MUSEHIVE_STATUS_SCRIPT", "").strip():
+        return Path(hook).expanduser()
+    home = Path.home()
+    for rel in (".claude/skills/queen/scripts/status.py",
+                ".codex/skills/queen/scripts/status.py",
+                ".gemini/config/skills/queen/scripts/status.py",
+                ".config/devin/skills/queen/scripts/status.py",
+                Path("projects", "tools", "muse-swarm", "queen", "scripts", "status.py")):
+        if (home / rel).is_file():
+            return home / rel
+    return None
+
+
+TASK_STATE_MAP = {  # backend state -> (zone, status, fresh, animated)
+    "running": ("working", "running", True, True),
+    "stalled": ("attention", "stalled", True, False),
+    "ok": ("resting", "进程正常退出", False, False),
+    "stopped": ("resting", "已手动停止", False, False),
+}
+
+
+def task_bee(job):
+    """One job = one card. State is read from the backend, never recomputed."""
+    jid = str(job.get("id"))
+    role = str(job.get("role") or "")
+    state = job.get("state")
+    if state in TASK_STATE_MAP:
+        zone, status, fresh, animated = TASK_STATE_MAP[state]
+    elif state in ("failed", "timeout", "no-start", "gone"):
+        zone, status, fresh, animated = "attention", state, False, False
+    else:
+        zone, status, fresh, animated = "resting", str(state), False, False
+    return {"id": jid, "name": jid, "source": "swarm_status",
+            "kind": job.get("client") or "swarm", "role": role,
+            "role_label": job.get("role_label") or ROLE_LABELS.get(role, role) or "任务蜂",
+            "model": job.get("model") or "Model not reported",
+            "client": job.get("client"), "task_id": jid, "task_state": state,
+            "repo": job.get("repo"), "sha": job.get("sha"),
+            "started": job.get("started"), "last_output": job.get("last_output"),
+            "idle_seconds": job.get("idle_seconds"), "pid": job.get("pid"),
+            "exit": job.get("exit"),
+            "observed_at": job.get("last_output") or job.get("started"),
+            "zone": zone, "status": status, "fresh": fresh, "animated": animated}
+
+
+def collect_tasks(ctx):
+    """Fast source: `status.py --json` of the local muse-swarm. Any failure is
+    a clean observation of status 'error', never an exception."""
+    script = ctx.get("status_script")
+    if script is None:
+        return {"status": "unconfigured", "bees": [], "jobs": [], "note": ""}
+    try:
+        data = json.loads(ctx["run"]([sys.executable, str(script), "--json"], FAST_TIMEOUT))
+        if not isinstance(data, dict) or data.get("version") != 1 \
+                or not isinstance(data.get("jobs"), list):
+            raise ValueError("unexpected status payload")
+        jobs = [j for j in data["jobs"] if isinstance(j, dict) and j.get("id")][:MAX_TASKS]
+    except Exception as e:  # noqa: BLE001
+        return {"status": "error", "bees": [], "jobs": [], "note": NOTE_TASKS_ERROR,
+                "error": one_line(scrub_home(f"{type(e).__name__}: {e}"), 120)}
+    if not jobs:
+        return {"status": "ok", "bees": [], "jobs": [], "note": NOTE_TASKS_EMPTY}
+    return {"status": "ok", "bees": [task_bee(j) for j in jobs], "jobs": jobs, "note": ""}
+
+
+def _demo_tasks(ctx):
+    return {"status": "unconfigured", "bees": [], "jobs": [], "note": ""}
 
 
 # ---------- demo -------------------------------------------------------------
@@ -1235,7 +1386,55 @@ def merge_bees(bees, hostname=None):
             continue
         queen_taken.add(id(hit))
         _attach_queen(hit, q)
+    active = {b.get("pid") for b in result
+              if b.get("source") == "swarm_status" and b.get("pid")
+              and b.get("zone") in ("working", "attention")}
+    if active:                          # one running worker = one card
+        result = [b for b in result
+                  if not (b.get("source") == "local_proc" and b.get("pid") in active)]
     return result
+
+
+def read_queen_claim(ctx):
+    """Read-only queen claim file; None on missing / bad JSON / wrong shape."""
+    path = ctx.get("queen_file")
+    if not path:
+        return None
+    try:
+        claim = json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(claim, dict) or isinstance(claim.get("pid"), bool) \
+            or not isinstance(claim.get("pid"), int):
+        return None
+    return claim
+
+
+def apply_queen_claim(bees, claim, proc_dir="/proc"):
+    """Crown the live local process named by the claim; refuse on PID reuse."""
+    if not claim:
+        return bees
+    pid = claim["pid"]
+    for b in bees:
+        if b.get("source") != "local_proc" or b.get("pid") != pid:
+            continue
+        want = claim.get("pid_starttime")
+        if want is not None:
+            try:
+                stat = (Path(proc_dir) / str(pid) / "stat").read_text()
+                got = int(stat.rpartition(")")[2].split()[19])
+            except (OSError, ValueError, IndexError):
+                return bees
+            if got != want:
+                return bees
+        b["role"], b["role_label"] = "coordinator", "蜂后"
+        b["name"] = claim.get("name") or "蜂后 · 在岗"
+        if claim.get("model"):
+            b["model"] = claim["model"]
+        if claim.get("reported_at"):
+            b["queen_reported_at"] = claim["reported_at"]
+        break
+    return bees
 
 
 # ---------- the cache ---------------------------------------------------------
@@ -1358,6 +1557,8 @@ class HiveCache:
             if gate is None and isinstance(v.get("gate"), dict):
                 gate = v["gate"]
         bees = merge_bees(bees, self.ctx.get("hostname"))
+        bees = apply_queen_claim(bees, read_queen_claim(self.ctx),
+                                 self.ctx.get("proc_dir") or "/proc")
         seen_bee, seen_need, uniq_bees, uniq_needs = set(), set(), [], []
         for b in bees:                       # same-generation replays stay one bee
             bid = b.get("id")
@@ -1423,12 +1624,25 @@ class HiveCache:
                          "note": sess_v.get("note")},
             "boards": boards_cov,
         }
+        tasks_snap, tasks_v = snap.get("tasks"), val.get("tasks")
+        task_bees = [b for b in bees if b.get("source") == "swarm_status"]
+        if tasks_snap is None:
+            ts = {"status": "unconfigured", "note": ""}
+        elif isinstance(tasks_v, dict):
+            ts = {"status": tasks_v.get("status") or "error", "note": tasks_v.get("note") or ""}
+        elif tasks_snap["error"]:
+            ts = {"status": "error", "note": NOTE_TASKS_ERROR}
+        else:
+            ts = {"status": "collecting", "note": ""}
+        task_status = {**ts, "count": len(task_bees)}
+        coverage["tasks"] = dict(task_status)
         sources = {n: self._source_meta(n, s) for n, s in snap.items()}
         boards = board_v.get("boards") if isinstance(board_v.get("boards"), list) else []
         content = {"needs_you": needs_you, "bees": bees, "boards": boards,
                    "gate": gate, "quota": quota,
+                   "model_pool": val.get("model_pool") or {"status": "unavailable"},
                    "config": config, "plugins": plugins, "coverage": coverage,
-                   "sources": sources}
+                   "task_status": task_status, "sources": sources}
         canonical = json.dumps(_strip_volatile(content), ensure_ascii=False,
                                sort_keys=True, separators=(",", ":"), default=str)
         etag = '"' + hashlib.sha256(canonical.encode()).hexdigest()[:24] + '"'
@@ -1554,9 +1768,15 @@ def default_ctx(roster=None, env=None):
             "io_path": env.get("MUSEHIVE_PROC_IO") or "/proc/pressure/io",
             "machine_toml": Path(env.get("MUSEHIVE_MACHINE_TOML")
                                  or state / "my-rules/machine.toml"),
+            "queen_file": Path(env.get("MUSEHIVE_QUEEN_FILE")
+                               or state / "muse-swarm/queen.json"),
             "roster": roster, "run": default_run, "which": shutil.which,
             "hive_script": hs, "hostname": socket.gethostname().split(".")[0],
-            "board_fold_script": find_board_fold_script(env, hs)}
+            "board_fold_script": find_board_fold_script(env, hs),
+            "quota_script": find_quota_script(env),
+            "todo_script": BUILTIN_QUOTA.with_name("boss_todo.py"),
+            "model_pool_script": BUILTIN_QUOTA.with_name("model_pool.py"),
+            "status_script": find_status_script(env)}
 
 
 def live_cache(roster=None, demo=False, env=None):
@@ -1570,7 +1790,9 @@ def live_cache(roster=None, demo=False, env=None):
             "quota": {"fn": _demo_quota, "ttl": QUOTA_TTL, "pool": "slow"},
             "config": {"fn": _demo_config, "ttl": SLOW_TTL, "pool": "slow"},
             "plugins": {"fn": _demo_plugins, "ttl": SLOW_TTL, "pool": "slow"},
+            "tasks": {"fn": _demo_tasks, "ttl": FAST_TTL, "pool": "fast"},
             "boards": {"fn": _demo_boards, "ttl": BOARD_TTL, "pool": "slow"},
+            "model_pool": {"fn": _demo_model_pool, "ttl": SLOW_TTL, "pool": "fast"},
         }, ctx=ctx, demo=True)
     ctx = default_ctx(roster, env=env)
     return HiveCache({
@@ -1580,5 +1802,8 @@ def live_cache(roster=None, demo=False, env=None):
         "quota": {"fn": collect_quota, "ttl": QUOTA_TTL, "pool": "slow"},
         "config": {"fn": collect_config, "ttl": SLOW_TTL, "pool": "slow"},
         "plugins": {"fn": collect_plugins, "ttl": SLOW_TTL, "pool": "slow"},
+        "tasks": {"fn": collect_tasks, "ttl": FAST_TTL, "pool": "fast"},
         "boards": {"fn": collect_boards, "ttl": BOARD_TTL, "pool": "slow"},
+        "todo": {"fn": collect_todo, "ttl": BOARD_TTL, "pool": "slow"},
+        "model_pool": {"fn": collect_model_pool, "ttl": SLOW_TTL, "pool": "fast"},
     }, ctx=ctx)

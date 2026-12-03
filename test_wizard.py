@@ -991,6 +991,7 @@ class PrivateRefScanTest(unittest.TestCase):
         leaks = [
             j("musetee", "/other-repo"),
             j("musetee", "/musehive", "-dev"),
+            j("musetee", "/muse-swarm", "-archive"),
             j("the ", "agent", "-memory", " checkout"),
             j("see ", "agent", "_console", "-dev notes"),
             j("~/.config/", "museos", "-config", "/m.toml"),
@@ -1005,6 +1006,7 @@ class PrivateRefScanTest(unittest.TestCase):
         clean = [
             b"musetee/musehive", b"musetee/musehive.git extra",
             b"gh repo clone musetee/musehive",
+            b"musetee/muse-swarm",
             b"~/.local/state/my-rules/sessions",
             b"~/.config/museos/musehive-steps.toml",
             b"Formerly agent-console.",

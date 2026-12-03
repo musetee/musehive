@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""One idempotent entry: crown the queen, start the read-only hive, mount Tailscale Serve, probe.
+
+Stdlib only. Binds 127.0.0.1 only; uses `tailscale serve` only (never funnel, never 0.0.0.0).
+"""
+import argparse, http.client, json, os, re, shutil, socket, subprocess, sys, tempfile, time
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+AGENTS = ("agy", "claude", "codex", "devin")
+CMD_EXE = "/mnt/c/Windows/System32/cmd.exe"
+
+
+def state_home():
+    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
+
+
+def default_queen_file():
+    return Path(os.environ.get("MUSEHIVE_QUEEN_FILE") or state_home() / "muse-swarm" / "queen.json")
+
+
+# ---------- step 1: queen crown ----------
+def read_stat(pid, proc="/proc"):
+    try:
+        raw = (Path(proc) / str(pid) / "stat").read_text()
+    except OSError:
+        return None
+    rest = raw.rpartition(")")[2].split()
+    return rest if len(rest) >= 20 else None
+
+
+def proc_client(pid, proc="/proc"):
+    """Agent name this process runs as (argv0 / argv1 basename, else comm), or None."""
+    names = []
+    try:
+        argv = (Path(proc) / str(pid) / "cmdline").read_bytes().split(b"\0")
+        names += [os.path.basename(a.decode(errors="replace")) for a in argv[:2] if a]
+    except OSError:
+        pass
+    try:
+        names.append((Path(proc) / str(pid) / "comm").read_text().strip())
+    except OSError:
+        pass
+    return next((n for n in names if n in AGENTS), None)
+
+
+def find_ancestor_queen(start_pid=None, proc="/proc"):
+    pid = start_pid or os.getpid()
+    for _ in range(64):
+        st = read_stat(pid, proc)
+        if not st:
+            return None
+        client = proc_client(pid, proc) if pid != os.getpid() or start_pid else None
+        if client:
+            return pid
+        pid = int(st[1])
+        if pid <= 1:
+            return None
+    return None
+
+
+def load_json(path):
+    try:
+        d = json.loads(Path(path).read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_queen_claim(queen_file, pid=None, model=None, name="蜂后 · 在岗", proc="/proc"):
+    """Returns (status, claim). status: written | unchanged | not_found."""
+    queen_file = Path(queen_file)
+    st = read_stat(pid, proc) if pid else None
+    if not st:
+        return ("unchanged" if load_json(queen_file).get("pid") else "not_found"), load_json(queen_file) or None
+    old = load_json(queen_file)
+    if model is None and old.get("pid") == pid and old.get("model"):
+        model = old["model"]
+    client = proc_client(pid, proc)
+    if not client:
+        try:
+            client = os.path.basename((Path(proc) / str(pid) / "cmdline").read_bytes().split(b"\0")[0].decode()) or None
+        except OSError:
+            client = None
+    try:
+        starttime = int(st[19])
+    except (ValueError, IndexError, TypeError):
+        starttime = None
+    claim = {"pid": pid, "pid_starttime": starttime, "client": client, "model": model, "name": name,
+             "reported_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    queen_file.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=queen_file.parent, prefix=".queen-")
+    with os.fdopen(fd, "w") as f:
+        json.dump(claim, f, ensure_ascii=False)
+    os.replace(tmp, queen_file)
+    return "written", claim
+
+
+# ---------- step 2: server ----------
+def listening(port):
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def ensure_server(port, wait=5.0):
+    if listening(port):
+        return "reused", None
+    log = state_home() / "musehive" / f"remote-{port}.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with open(log, "ab") as fd:
+        subprocess.Popen([sys.executable, str(ROOT / "wizard.py"), "--remote-readonly", "--port", str(port)],
+                         stdin=subprocess.DEVNULL, stdout=fd, stderr=fd, start_new_session=True, cwd=str(ROOT))
+    end = time.time() + wait
+    while time.time() < end:
+        if listening(port):
+            return "started", str(log)
+        time.sleep(0.2)
+    return "failed", str(log)
+
+
+# ---------- step 3: tailscale serve ----------
+def parse_tailscale_serve_url(text, port):
+    """URL of the https rule proxying to http://127.0.0.1:<port>, else None."""
+    cur = None
+    for line in (text or "").splitlines():
+        m = re.search(r"https://([\w.-]+\.ts\.net)(?::(\d+))?", line)
+        if m and not line.lstrip().startswith("|"):
+            cur = (m.group(1), m.group(2) or "443")
+            continue
+        if cur and re.search(rf"proxy\s+https?://(127\.0\.0\.1|localhost):{port}\b", line):
+            host, p = cur
+            return f"https://{host}" + ("" if p == "443" else f":{p}") + "/"
+    return None
+
+
+def ts_runner(args, timeout):
+    if os.path.exists(CMD_EXE):
+        cmd = [CMD_EXE, "/c", "tailscale " + " ".join(args)]
+    else:
+        cmd = ["tailscale", *args]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        return p.returncode, p.stdout, p.stderr
+    except subprocess.TimeoutExpired:
+        return 124, "", f"timeout after {timeout}s"
+    except OSError as e:
+        return 127, "", str(e)
+
+
+def tailscale_available():
+    return os.path.exists(CMD_EXE) or shutil.which("tailscale") is not None
+
+
+def ensure_tailscale_serve(port, runner=ts_runner):
+    """Returns (status, url, note). status: reused | mounted | needs_action."""
+    rc, out, err = runner(["serve", "status"], 8)
+    url = parse_tailscale_serve_url(out, port) if rc == 0 else None
+    if url:
+        return "reused", url, ""
+    rc, o2, e2 = runner(["serve", "--bg", f"--https={port}", f"http://127.0.0.1:{port}"], 15)
+    if rc != 0:
+        msg = (e2 or o2 or err or "tailscale serve failed").strip()
+        return "needs_action", None, msg
+    rc, out, err = runner(["serve", "status"], 8)
+    url = parse_tailscale_serve_url(out, port)
+    if url:
+        return "mounted", url, ""
+    return "needs_action", None, (o2 or err or "mounted, but status shows no rule").strip()
+
+
+# ---------- step 4: probe ----------
+def probe_server(port, domain=None):
+    host = f"{domain}:{port}" if domain else f"127.0.0.1:{port}"
+
+    def req(method, path):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=8)
+        try:
+            c.putrequest(method, path, skip_host=True)
+            c.putheader("Host", host)
+            c.putheader("Content-Length", "0")
+            c.endheaders()
+            r = c.getresponse()
+            return r.status, r.getheader("Content-Type") or "", r.read()
+        except OSError as e:
+            return 0, "", str(e).encode()
+        finally:
+            c.close()
+
+    res, failed, crowned = {}, [], False
+    s, ct, _ = req("GET", "/")
+    res["index"] = s
+    if not (s == 200 and "text/html" in ct):
+        failed.append(f"GET / -> {s} {ct} (want 200 text/html)")
+    s, _, _ = req("POST", "/api/shutdown")
+    res["shutdown"] = s
+    if s != 403:
+        failed.append(f"POST /api/shutdown -> {s} (want 403)")
+    s, _, body = req("GET", "/api/hive")
+    res["hive"] = s
+    try:
+        data = json.loads(body)
+        crowned = any(isinstance(b, dict) and b.get("role") == "coordinator" for b in data.get("bees", []))
+    except (ValueError, AttributeError):
+        data = None
+    if s != 200 or data is None:
+        failed.append(f"GET /api/hive -> {s} (want 200 + valid JSON)")
+    return {"ok": not failed, "status": res, "failed": failed}, crowned
+
+
+# ---------- main ----------
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="One-shot idempotent hive setup (queen crown, server, Tailscale Serve, probe).")
+    ap.add_argument("--port", type=int, default=8766)
+    ap.add_argument("--queen-pid", type=int)
+    ap.add_argument("--queen-model")
+    ap.add_argument("--queen-name", default="蜂后 · 在岗")
+    ap.add_argument("--queen-file", default=None)
+    ap.add_argument("--no-tailscale", action="store_true")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    qfile = Path(a.queen_file) if a.queen_file else default_queen_file()
+
+    pid = a.queen_pid or find_ancestor_queen()
+    qstatus, claim = write_queen_claim(qfile, pid, a.queen_model, a.queen_name)
+    server, log = ensure_server(a.port)
+    if a.no_tailscale or not tailscale_available():
+        ts, url, note = "skipped", None, ""
+    else:
+        ts, url, note = ensure_tailscale_serve(a.port)
+    domain = re.match(r"https://([^/:]+)", url).group(1) if url else None
+    probe, crowned = (probe_server(a.port, domain) if server != "failed"
+                      else ({"ok": False, "status": {}, "failed": [f"server not listening (log: {log})"]}, False))
+    local = f"http://127.0.0.1:{a.port}/"
+    out = {"ok": probe["ok"], "local_url": local, "remote_url": url, "server": server, "queen": qstatus,
+           "queen_crowned": crowned, "tailscale": ts, "probe": probe}
+    if note:
+        out["tailscale_note"] = note
+    if a.json:
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+    else:
+        print(f"1 蜂后王冠  {qstatus}" + (f" (pid {claim.get('pid')}, {claim.get('client')})" if claim and claim.get("pid") else "")
+              + f"  | 地图上戴冠: {'是' if crowned else '否'}")
+        print(f"2 蜂巢服务  {server}  {local}")
+        print(f"3 Tailscale {ts}" + (f"  {note}" if note else ""))
+        print(f"4 探针      {'全过' if probe['ok'] else '失败: ' + '; '.join(probe['failed'])}")
+        if url:
+            print(f"\n手机/iPad 打开: {url}")
+    return 0 if probe["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
