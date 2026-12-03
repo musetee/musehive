@@ -536,6 +536,23 @@ assert.strictEqual(cls('mp-chip').length, badUrls.length);
 assert.deepStrictEqual(find(n => n.tag === 'a' || n.href !== undefined), [], 'no refused address becomes a link');
 api.renderHive({ ...d0, model_pool: { ...d0.model_pool, active: [pool('ok', { url: 'https://ok.invalid:8443/a?b=1#c' })] } });
 assert.deepStrictEqual(find(n => n.tag === 'a').map(a => a.href), ['https://ok.invalid:8443/a?b=1#c']);
+// Default English rendering checks
+assert.strictEqual(api.getLang(), 'en');
+api.renderHive(d);
+assert.strictEqual(card().hidden, false);
+assert.match(body().textContent, /Active · 6/);
+assert.match(body().textContent, /Unused · 1/);
+assert.match(body().textContent, /Source built-in default · Cooldown 5h ≤5% · 7d ≤5%/);
+assert.deepStrictEqual(cls('mp-st').map(n => n.textContent),
+  ['Ready 55%', 'Cool 5%', 'Ready 72%', '7d only 70%', 'Unknown', 'Unknown', 'Disabled']);
+assert.deepStrictEqual(cls('mp-meta').map(n => n.textContent).slice(0, 5),
+  ['m-claude · worker/guard', 'm-codex · worker/guard', 'm-agy_gemini · worker/guard',
+   'm-agy_claude · worker/guard', 'm-evil · toString/judge']);
+api.renderHive({ ...d, model_pool: { status: 'error', source: 'config',
+  reason: 'pools[0].enabled 须为布尔值', active: [], unused: [] } });
+assert.match(body().textContent, /Failed to read model pool config · pools\[0\]\.enabled must be a boolean.*Source config file$/);
+// Switch to Chinese and verify full zh rendering + security invariants
+api.setLang('zh');
 api.renderHive(d);
 assert.strictEqual(card().hidden, false);
 assert.match(body().textContent, /使用中 · Active · 6/);

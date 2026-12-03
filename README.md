@@ -46,6 +46,10 @@ still.*
 
 Switch to **Swarm roster** and the hive starts breathing. What you get today:
 
+- **Bilingual UI (`EN / 中文`)** — defaults to English with an instant `EN / 中文`
+  toggle in the top bar (persisted in `localStorage`, or via `?lang=en` / `?lang=zh`),
+  translating the setup wizard, cockpit telemetry, model pool, detail drawer, and
+  demo snapshot in place.
 - **Needs You dock** — an amber breathing strip across the top, fed cross-source:
   herdr pane labels/statuses and queen-board hard gates (`blocked` blocks at the
   live generation). When a source is not connected the dock says exactly what is
@@ -53,10 +57,10 @@ Switch to **Swarm roster** and the hive starts breathing. What you get today:
 - **Crowned Queen Coordinator** — board `queen` check-ins become coordinator
   bees. Check-ins from several boards that share an identity
   (`(machine, pid)`, `session` or `pane`) aggregate into **one** crowned bee
-  listing every board (`蜂后 · #1 #2`). The crown is claimed live only via an
+  listing every board (`Queen · #1 #2` / `蜂后 · #1 #2`). The crown is claimed live only via an
   explicit key or a strict `(machine, pid, started_at)` match — a process that
   started *after* the check-in is a reused PID and the crown is refused. No live
-  match → an honest resting queen (`蜂后会话未在本机运行或已离开`), never a fake
+  match → an honest resting queen (`Queen session is not running locally or has left`), never a fake
   working one.
 - **Living Pixel-Bee Chambers** — Working / Waiting / Resting. Wings flutter only
   on fresh live observations; recorded board entries and stale records keep
@@ -220,7 +224,7 @@ Guides and helper scripts kept from v1:
 
 ## Optional: boss action queue
 
-`scripts/boss_todo.py` keeps the things only you can do in one GitHub issue and shows the open ones in the Needs-You dock (`待办`).
+`scripts/boss_todo.py` keeps the things only you can do in one GitHub issue and shows the open ones in the Needs-You dock (`To-do` / `待办`).
 Point it at the issue with `MUSEHIVE_TODO_ISSUE=<owner>/<repo>#<n>` or one line in `~/.config/swarm-hive/todo`; unset, the source is simply unavailable.
 Agents add with `python3 scripts/boss_todo.py add --key <key> [--min 15] [--url <link>] <title>`; you tick the box on GitHub when done.
 `add` and `sync` move ticked items to a monthly archive comment and fold items untouched for 7 days; the page itself only reads.
@@ -228,8 +232,8 @@ To remove it, delete `scripts/boss_todo.py` and `test_boss_todo.py`.
 
 ## Optional: model pool viewer
 
-`scripts/model_pool.py` adds a read-only `模型池 · Model pool` card to the cockpit: the pools the swarm uses and the ones it leaves unused, each with its locked model, its roles and a live state read from the quota card.
-Two pools of one vendor (the AGY Gemini and Claude/GPT pools) each read only their own quota windows; a pool without a reading of its own shows `未知`, never its sibling's number.
+`scripts/model_pool.py` adds a read-only `Model pool` (`模型池 · Model pool`) card to the cockpit: the pools the swarm uses and the ones it leaves unused, each with its locked model, its roles and a live state read from the quota card.
+Two pools of one vendor (the AGY Gemini and Claude/GPT pools) each read only their own quota windows; a pool without a reading of its own shows `Unknown` (`未知`), never its sibling's number.
 Click a pool's icon or name to open the vendor's own usage or billing page in a new tab; only `https://` addresses become links, checked once by the script and once more by the page.
 It reads the same optional file as the swarm router, `~/.config/swarm-hive/model-pool.json` (`MUSEHIVE_MODEL_POOL` or `--config <path>` point elsewhere), by the router's rules: cooldown floors default to 5% / 5%, and `id`, `client`, `family` and `roles` must be non-empty strings.
 The built-in public defaults show only when no path was named and the default file does not exist; a named path that is missing, an unreadable file and a malformed file all show as an error instead of a guess.

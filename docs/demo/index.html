@@ -25,9 +25,14 @@ nav { display:grid; gap:8px; } nav button { text-align:left; background:none; co
 nav button[aria-pressed=true] { background:#282f23; color:var(--accent); border-color:#3a452f; }
 .nav-icon { display:inline-block; width:24px; font-size:15px; } .sidebar-foot { margin-top:auto; color:var(--sub); font-size:11px; padding:12px; }
 .sidebar-foot strong { color:var(--text); display:block; font-weight:500; margin-bottom:5px; }
-.workspace { min-width:0; } .topline { height:74px; padding:0 44px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; color:var(--sub); font-size:12px; }
-.topline b { font-weight:400; color:var(--text); } .pill { font-size:10px; border:1px solid var(--line); border-radius:5px; padding:5px 9px; color:var(--sub); letter-spacing:.4px; }
+.workspace { min-width:0; } .topline { min-height:74px; padding:10px 44px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:12px; color:var(--sub); font-size:12px; }
+.topline b { font-weight:400; color:var(--text); } .top-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+.pill { font-size:10px; border:1px solid var(--line); border-radius:5px; padding:5px 9px; color:var(--sub); letter-spacing:.4px; }
 a.pill { text-decoration:none; color:var(--sub); cursor:pointer; } a.pill:hover { color:var(--text); border-color:var(--sub); }
+.lang-switch { display:inline-flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; background:var(--code); }
+.lang-switch button { border:0; border-radius:0; background:none; color:var(--sub); font-size:10px; font-weight:600; padding:5px 8px; letter-spacing:.4px; }
+.lang-switch button[aria-pressed=true] { background:var(--accent); color:#20271c; }
+.lang-switch button:hover:not([aria-pressed=true]) { color:var(--text); filter:none; }
 .wrap { max-width:1220px; margin:0 auto; padding:42px 44px 30px; }
 .hero { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom:32px; min-height:142px; }
 .eyebrow { color:var(--accent); font-size:10px; text-transform:uppercase; letter-spacing:2px; margin:0 0 12px; }
@@ -169,7 +174,7 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
 @media (min-width:1500px) { .roster { grid-template-columns:repeat(4,minmax(0,1fr)); } .bees { grid-template-columns:repeat(4,minmax(0,1fr)); } }
 @media (max-width:1100px) { .roster { grid-template-columns:repeat(2,minmax(0,1fr)); } .bees { grid-template-columns:repeat(2,minmax(0,1fr)); } .board-grid { grid-template-columns:1fr; } .telemetry { grid-template-columns:1fr; } .wrap { padding:30px 28px; } .topline { padding:0 28px; } }
 @media (max-width:760px) { .shell { display:block; } .sidebar { padding:16px 20px; gap:20px; border-right:0; border-bottom:1px solid var(--line); }
-  .sidebar .label, .sidebar-foot { display:none; } nav { display:flex; } nav button { flex:1; text-align:center; padding:10px; } .topline { height:48px; padding:0 20px; font-size:10px; }
+  .sidebar .label, .sidebar-foot { display:none; } nav { display:flex; } nav button { flex:1; text-align:center; padding:10px; } .topline { min-height:48px; padding:8px 20px; font-size:10px; flex-wrap:wrap; }
   .wrap { padding:26px 20px; } .hero { margin-bottom:24px; min-height:120px; } h1 { font-size:30px; letter-spacing:-1px; } .lead { font-size:12px; }
   .hero-art { display:none; } .row { flex-wrap:wrap; gap:14px; } .track { min-width:70px; } .top { padding:16px; } .progress-copy small { display:none; }
   .roster { grid-template-columns:1fr; } .bees { grid-template-columns:1fr; } .metrics { margin-bottom:24px; } .metric { padding:16px; } .metric b { font-size:24px; }
@@ -182,48 +187,48 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
 <div class="shell">
 <aside class="sidebar">
   <div class="brand"><span class="brand-mark" aria-hidden="true">m</span> musehive<span style="color:var(--accent)">.</span></div>
-  <div><p class="label">Your workspace</p><nav aria-label="Console views">
-    <button id="setup-tab" aria-pressed="true" onclick="view('setup')"><span class="nav-icon" aria-hidden="true">⌘</span> Computer setup</button>
-    <button id="swarm-tab" aria-pressed="false" onclick="view('swarm')"><span class="nav-icon" aria-hidden="true">⠿</span> Swarm roster</button>
+  <div><p class="label" id="nav-label">Your workspace</p><nav aria-label="Console views">
+    <button id="setup-tab" aria-pressed="true" onclick="view('setup')"><span class="nav-icon" aria-hidden="true">⌘</span> <span id="setup-tab-txt">Computer setup</span></button>
+    <button id="swarm-tab" aria-pressed="false" onclick="view('swarm')"><span class="nav-icon" aria-hidden="true">⠿</span> <span id="swarm-tab-txt">Swarm roster</span></button>
   </nav></div>
-  <div class="sidebar-foot"><strong>Local by design.</strong>Your agents. Your machine.<br>No credentials leave here.</div>
+  <div class="sidebar-foot"><strong id="foot-strong">Local by design.</strong><span id="foot-line1">Your agents. Your machine.</span><br><span id="foot-line2">No credentials leave here.</span></div>
 </aside>
 <div class="workspace">
-<header class="topline"><span>Workspace <span aria-hidden="true">/</span> <b id="breadcrumb">Computer setup</b></span><span><span class="pill" id="profile-badge" hidden></span> <a class="pill" href="https://youtu.be/dJH0DyvIX4U" target="_blank" rel="noopener">▶ Video ↗</a> <a class="pill" href="https://github.com/musetee/musehive" target="_blank" rel="noopener">GitHub ↗</a> <span class="pill" id="console-pill">LOCAL CONSOLE</span> <button class="soft" id="stop-btn" title="Stops only this console — never your agents" onclick="stopConsole()">Stop console</button></span></header>
+<header class="topline"><span><span id="crumb-root">Workspace</span> <span aria-hidden="true">/</span> <b id="breadcrumb">Computer setup</b></span><span class="top-actions"><span class="pill" id="profile-badge" hidden></span><span class="lang-switch" role="group" aria-label="Language"><button type="button" id="lang-en" aria-pressed="true" onclick="setLang('en')">EN</button><button type="button" id="lang-zh" aria-pressed="false" onclick="setLang('zh')">中文</button></span><a class="pill" id="video-link" href="https://youtu.be/dJH0DyvIX4U" target="_blank" rel="noopener">▶ Video ↗</a><a class="pill" href="https://github.com/musetee/musehive" target="_blank" rel="noopener">GitHub ↗</a><span class="pill" id="console-pill">LOCAL CONSOLE</span><button class="soft" id="stop-btn" title="Stops only this console — never your agents" onclick="stopConsole()">Stop console</button></span></header>
 <main class="wrap">
   <div class="dock dock-calm" id="stop-note" role="status" hidden></div>
-  <div class="hero"><div><p class="eyebrow">A home for your agents</p><h1 id="page-title">Prepare for takeoff.</h1>
+  <div class="hero"><div><p class="eyebrow" id="hero-eyebrow">A home for your agents</p><h1 id="page-title">Prepare for takeoff.</h1>
     <p class="lead" id="page-lead">A few checks. A little setup. One computer ready for the swarm.</p></div><div class="hero-art" id="hero-bee" aria-hidden="true"></div></div>
   <section id="setup-view" aria-label="Computer setup">
-  <div class="section-title"><h2>Pre-flight checklist</h2><span class="pill">THIS COMPUTER</span></div>
+  <div class="section-title"><h2 id="setup-h2">Pre-flight checklist</h2><span class="pill" id="setup-pill">THIS COMPUTER</span></div>
   <div class="top">
     <div class="row">
-      <div class="progress-copy"><div id="summary" role="status">Checking…</div><small>Readiness checks</small></div>
+      <div class="progress-copy"><div id="summary" role="status">Checking…</div><small id="summary-sub">Readiness checks</small></div>
       <div class="track"><div class="bar" id="bar"></div></div>
       <button id="recheck" onclick="refresh()">Re-check all</button>
     </div>
-    <div id="done" hidden><span>✓ All set — this computer is ready. The hive is open.</span><button onclick="view('swarm')">Enter the swarm →</button></div>
+    <div id="done" hidden><span id="done-txt">✓ All set — this computer is ready. The hive is open.</span><button id="done-btn" onclick="view('swarm')">Enter the swarm →</button></div>
   </div>
   <div id="main"></div>
   </section>
   <section id="swarm-view" aria-label="Living pixel-bee hive cockpit" hidden>
-    <div class="dock dock-calm" id="needs-dock" role="status">读取蜂巢…</div>
+    <div class="dock dock-calm" id="needs-dock" role="status">Reading hive…</div>
     <div class="telemetry">
-      <div class="tcard"><h3>负载与 IO · Gate</h3><div id="pulse-body"><div class="fuel-note">collecting…</div></div></div>
-      <div class="tcard"><h3>额度 · Quota fuel</h3><div id="fuel-body"><div class="fuel-note">collecting…</div></div></div>
-      <div class="tcard mp-card" id="model-pool" hidden><h3>模型池 · Model pool</h3><div id="model-pool-body"></div></div>
+      <div class="tcard"><h3 id="pulse-h3">Load &amp; IO · Gate</h3><div id="pulse-body"><div class="fuel-note">collecting…</div></div></div>
+      <div class="tcard"><h3 id="fuel-h3">Quota · Fuel</h3><div id="fuel-body"><div class="fuel-note">collecting…</div></div></div>
+      <div class="tcard mp-card" id="model-pool" hidden><h3 id="mp-h3">Model pool</h3><div id="model-pool-body"></div></div>
     </div>
-    <div class="section-title"><h2>蜂巢 <span class="pill" id="hive-mode">READ ONLY</span> <span class="pill live-paused" id="live-pill">PAUSED</span></h2><button class="soft" id="hive-refresh" onclick="pollHive(true)">Refresh</button></div>
+    <div class="section-title"><h2><span id="hive-h2-txt">Hive</span> <span class="pill" id="hive-mode">READ ONLY</span> <span class="pill live-paused" id="live-pill">PAUSED</span></h2><button class="soft" id="hive-refresh" onclick="pollHive(true)">Refresh</button></div>
     <div id="board-strip"></div>
     <div id="chambers"></div>
-    <details id="secondary"><summary>配置与扩展面板 · Config &amp; plugins</summary>
+    <details id="secondary"><summary id="secondary-summary">Config &amp; plugins</summary>
       <div class="card" style="padding:6px 18px 14px;margin-top:12px" id="secondary-body"></div></details>
     <p class="cov-note" id="coverage-note"></p>
   </section>
   <aside id="bee-drawer" class="drawer" hidden aria-label="Bee detail"></aside>
-  <footer><span>MUSEHIVE / LOCAL SWARM CONSOLE</span><span id="footer-note">One step closer to the swarm.</span></footer>
+  <footer><span id="footer-brand">MUSEHIVE / LOCAL SWARM CONSOLE</span><span id="footer-note">One step closer to the swarm.</span></footer>
 </main></div></div>
-<script>const DEMO_JSON = {"bees":[{"fresh":true,"id":"proc-codex-4242","kind":"codex","mode":"headless","name":"codex #4242","observed_at":"2026-12-03T21:34:16+01:00","source":"local_proc","status":"working","zone":"working"},{"fresh":true,"id":"proc-devin-5311","kind":"devin","mode":"interactive","name":"devin #5311","observed_at":"2026-12-03T21:34:16+01:00","source":"local_proc","status":"working","zone":"working"},{"animated":true,"board_urls":{"demo/example#1":"https://example.invalid/demo/example/issues/1"},"boards":["demo/example#1"],"class":"working","comment_url":"https://example.invalid/demo/example/issues/1","fresh":true,"id":"pane-w1:p1","kind":"claude","labels":{},"model":"Claude · demo","name":"蜂后 · #1","observed_at":"2026-12-03T21:34:16+01:00","pane":"w1:p1","queen_reported_at":"2026-12-03T21:34:16+01:00","role":"coordinator","source":"fleet","sources":["board","fleet"],"status":"working","title":"分派 W2 蜂巢驾驶舱","workspace":"w1","workspace_label":"demo 蜂巢","zone":"working"},{"class":"waiting","fresh":true,"id":"pane-w1:p2","kind":"claude","labels":{"waiting":"waiting E074 ~6:45"},"name":"scout","observed_at":"2026-12-03T21:34:16+01:00","pane":"w1:p2","source":"fleet","status":"idle","title":"等 E074 的远端结果","workspace":"w1","workspace_label":"demo 蜂巢","zone":"attention"},{"class":"working","fresh":true,"id":"pane-w1:p3","kind":"codex","labels":{"need":"等拍板：W3 是否合并"},"name":"guard","observed_at":"2026-12-03T21:34:16+01:00","pane":"w1:p3","source":"fleet","status":"working","title":"评审措辞等你拍板","workspace":"w1","workspace_label":"demo 蜂巢","zone":"attention"},{"fresh":false,"id":"session-rest-01","kind":"claude","model":"Claude · demo","name":"rest-01","observed_at":"2026-12-03T21:34:16+01:00","role":"worker","source":"session","status":"sleeping","zone":"resting"},{"animated":false,"block_key":"2","board":"demo/example#1","board_recorded":true,"board_state":"working","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":null,"fresh":false,"generation":1,"id":"board-demo/example#1#2","kind":"claude","model":"Claude · demo","name":"demo bee-2","observed_at":"2026-12-03T21:34:16+01:00","role":"worker","source":"board","status":"working","title":"演示块 · 进行中的接线","zone":"working"},{"animated":false,"block_key":"3","board":"demo/example#1","board_recorded":true,"board_state":"blocked","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":"https://example.invalid/demo/example/issues/1#delivered","fresh":false,"generation":1,"id":"board-demo/example#1#3","kind":"codex","model":"Codex · demo","name":"demo bee-3","observed_at":"2026-12-03T21:34:16+01:00","role":"worker","source":"board","status":"blocked","title":"演示块 · 等拍板的合并","zone":"attention"}],"boards":[{"blocks":[{"blocked_gate":null,"blocked_reason":null,"comment_url":null,"deliverable_url":null,"generation":1,"key":"1","state":"done","title":"演示块 · 已完成的骨架","updated_at":"2026-12-03T21:34:16+01:00","worker_label":"claude/demo · bee-1"},{"blocked_gate":null,"blocked_reason":null,"comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":null,"generation":1,"key":"2","state":"working","title":"演示块 · 进行中的接线","updated_at":"2026-12-03T21:34:16+01:00","worker_label":"claude/demo · bee-2"},{"blocked_gate":"merge","blocked_reason":"等你拍板：演示硬闸是否放行","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":"https://example.invalid/demo/example/issues/1#delivered","generation":1,"key":"3","state":"blocked","title":"演示块 · 等拍板的合并","updated_at":"2026-12-03T21:34:16+01:00","worker_label":"codex/demo · bee-3"}],"board":"demo/example#1","observed_at":"2026-12-03T21:34:16+01:00","plan_id":"demo-plan","reason":"","status":"ok","summary":{"blocked":1,"done":1,"total":3,"working":1},"title":"演示看板 · demo board","url":"https://example.invalid/demo/example/issues/1"}],"collecting":[],"config":{"observed_at":"2026-12-03T21:34:16+01:00","sections":[{"columns":["角色","选择","来源"],"heading":"阵容 · 本机默认","rows":[["工蜂","Claude 子代理，否则 Devin","内置默认（queen/references/lineup.md）"],["守卫蜂","claude / haiku","内置默认（queen/references/lineup.md）"],["侦察蜂","verify-review.md 的第一个侦察蜂","内置默认（queen/references/lineup.md）"]]},{"columns":["类别","范围","合并前要的记录"],"heading":"合并规则 · queen demo","note":"演示数据","rows":[["第 1 类","docs/tests/tooling","guard 蜂跑测试"],["第 2 类","产品代码","guard + scout 评审"],["第 3 类","公开界面与安全","用户在 PR 上亲自验收"]]}],"status":"ok"},"coverage":{"boards":{"configured":true,"connected":true,"note":"","partial":false},"panes":{"connected":true},"processes":{"connected":true},"sessions":{"mode":"demo","note":"演示蜂巢 — 展示用数据，不是真实蜂群。"},"tasks":{"count":0,"note":"","status":"unconfigured"}},"etag":"\"86515f91f8c83da20b3fd6d1\"","gate":{"cores":8,"io_avg10":4.2,"io_max":30.0,"io_state":"ok","limit":8.0,"load":3.4,"load_factor":1.0,"observed_at":"2026-12-03T21:34:16+01:00","reason":null,"source":"演示数据","verdict":"ok"},"mode":"demo","model_pool":{"active":[{"client":"claude","enabled":true,"family":"claude","id":"claude","label":"Claude","model":"fable","roles":["worker","guard","scout"],"url":"https://claude.ai/settings/usage","vendor":"claude"},{"client":"codex","enabled":true,"family":"openai","id":"codex","label":"Codex","model":"gpt-6.2-astra","roles":["worker","guard","scout"],"url":"https://chatgpt.com/codex/settings/usage","vendor":"codex"},{"client":"agy","enabled":true,"family":"gemini","id":"agy_gemini","label":"AGY · Gemini","model":"gemini-4-neon-high","roles":["guard","scout"],"url":"https://one.google.com","vendor":"antigravity"},{"client":"agy","enabled":true,"family":"claude","id":"agy_claude","label":"AGY · Claude/GPT","model":"claude-opus-5-5-high","roles":["worker","guard","scout"],"url":"https://one.google.com","vendor":"antigravity"}],"configured":false,"floors":{"r5h":5.0,"r7d":5.0},"source":"demo","status":"ok","unused":[{"client":"devin","enabled":false,"family":"devin","id":"devin","label":"Devin","model":"default","roles":["worker","guard","scout"],"url":"https://app.devin.ai/settings","vendor":"devin"}]},"needs_you":[{"agent":"codex","id":"need-pane-w1:p3","observed_at":"2026-12-03T21:34:16+01:00","pane":"w1:p3","reason":"标签 need: 等拍板：W3 是否合并","source":"fleet","title":"评审措辞等你拍板","workspace":"w1","workspace_label":"demo 蜂巢"},{"block_key":"3","board":"demo/example#1","gate":"merge","generation":1,"id":"demo/example#1::demo-need-3","observed_at":"2026-12-03T21:34:16+01:00","reason":"等你拍板：演示硬闸是否放行","source":"board","title":"演示块 · 等拍板的合并","url":"https://example.invalid/demo/example/issues/1"}],"observed_at":"2026-12-03T21:34:16+01:00","plugins":[{"id":"demo-board","observed_at":"2026-12-03T21:34:16+01:00","section_count":2,"status":"ok","title":"演示面板 · demo panel"}],"quota":{"observed_at":"2026-12-03T21:34:16+01:00","reason":null,"status":"partial","vendors":[{"note":null,"status":"ok","vendor":"claude","windows":[{"name":"5h","observed_at":"2026-12-03T21:34:16+01:00","pct":72.0,"remaining_text":"72%","reset_at":"12-01 01:00"}]},{"note":null,"status":"ok","vendor":"codex","windows":[{"name":"日","observed_at":"2026-12-03T21:34:16+01:00","pct":41.0,"remaining_text":"41%","reset_at":"11-30 08:00"},{"name":"周","observed_at":"2026-12-03T21:34:16+01:00","pct":63.0,"remaining_text":"63%","reset_at":"12-05 08:00"}]},{"note":"未知 · 该版本的读取方式仅支持 macOS","status":"unavailable","vendor":"devin","windows":[]},{"note":null,"status":"ok","vendor":"antigravity","windows":[{"name":"周","observed_at":"2026-12-03T21:34:16+01:00","pct":18.0,"remaining_text":"18%","reset_at":"12-04 12:00"}]}]},"sources":{"boards":{"lane":"slow","observed_at":"2026-12-03T21:34:16+01:00","status":"ok","ttl":25.0},"config":{"lane":"slow","observed_at":"2026-12-03T21:34:16+01:00","status":"ok","ttl":60.0},"fleet":{"lane":"fast","observed_at":"2026-12-03T21:34:16+01:00","status":"ok","ttl":2.5},"local":{"lane":"fast","observed_at":"2026-12-03T21:34:16+01:00","status":"ok","ttl":2.5},"model_pool":{"lane":"fast","observed_at":"2026-12-03T21:34:16+01:00","status":"ok","ttl":60.0},"plugins":{"lane":"slow","observed_at":"2026-12-03T21:34:16+01:00","status":"ok","ttl":60.0},"quota":{"lane":"slow","observed_at":"2026-12-03T21:34:16+01:00","status":"ok","ttl":90.0},"sessions":{"lane":"fast","observed_at":"2026-12-03T21:34:16+01:00","status":"ok","ttl":2.5},"tasks":{"lane":"fast","observed_at":"2026-12-03T21:34:16+01:00","status":"ok","ttl":2.5}},"task_status":{"count":0,"note":"","status":"unconfigured"},"version":"hive/1"};</script>
+<script>const DEMO_JSON = {"bees":[{"fresh":true,"id":"proc-codex-4242","kind":"codex","mode":"headless","name":"codex #4242","observed_at":"2026-12-03T21:38:44+01:00","source":"local_proc","status":"working","zone":"working"},{"fresh":true,"id":"proc-devin-5311","kind":"devin","mode":"interactive","name":"devin #5311","observed_at":"2026-12-03T21:38:44+01:00","source":"local_proc","status":"working","zone":"working"},{"animated":true,"board_urls":{"demo/example#1":"https://example.invalid/demo/example/issues/1"},"boards":["demo/example#1"],"class":"working","comment_url":"https://example.invalid/demo/example/issues/1","fresh":true,"id":"pane-w1:p1","kind":"claude","labels":{},"model":"Claude · demo","name":"蜂后 · #1","observed_at":"2026-12-03T21:38:44+01:00","pane":"w1:p1","queen_reported_at":"2026-12-03T21:38:44+01:00","role":"coordinator","source":"fleet","sources":["board","fleet"],"status":"working","title":"分派 W2 蜂巢驾驶舱","workspace":"w1","workspace_label":"demo 蜂巢","zone":"working"},{"class":"waiting","fresh":true,"id":"pane-w1:p2","kind":"claude","labels":{"waiting":"waiting E074 ~6:45"},"name":"scout","observed_at":"2026-12-03T21:38:44+01:00","pane":"w1:p2","source":"fleet","status":"idle","title":"等 E074 的远端结果","workspace":"w1","workspace_label":"demo 蜂巢","zone":"attention"},{"class":"working","fresh":true,"id":"pane-w1:p3","kind":"codex","labels":{"need":"等拍板：W3 是否合并"},"name":"guard","observed_at":"2026-12-03T21:38:44+01:00","pane":"w1:p3","source":"fleet","status":"working","title":"评审措辞等你拍板","workspace":"w1","workspace_label":"demo 蜂巢","zone":"attention"},{"fresh":false,"id":"session-rest-01","kind":"claude","model":"Claude · demo","name":"rest-01","observed_at":"2026-12-03T21:38:44+01:00","role":"worker","source":"session","status":"sleeping","zone":"resting"},{"animated":false,"block_key":"2","board":"demo/example#1","board_recorded":true,"board_state":"working","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":null,"fresh":false,"generation":1,"id":"board-demo/example#1#2","kind":"claude","model":"Claude · demo","name":"demo bee-2","observed_at":"2026-12-03T21:38:44+01:00","role":"worker","source":"board","status":"working","title":"演示块 · 进行中的接线","zone":"working"},{"animated":false,"block_key":"3","board":"demo/example#1","board_recorded":true,"board_state":"blocked","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":"https://example.invalid/demo/example/issues/1#delivered","fresh":false,"generation":1,"id":"board-demo/example#1#3","kind":"codex","model":"Codex · demo","name":"demo bee-3","observed_at":"2026-12-03T21:38:44+01:00","role":"worker","source":"board","status":"blocked","title":"演示块 · 等拍板的合并","zone":"attention"}],"boards":[{"blocks":[{"blocked_gate":null,"blocked_reason":null,"comment_url":null,"deliverable_url":null,"generation":1,"key":"1","state":"done","title":"演示块 · 已完成的骨架","updated_at":"2026-12-03T21:38:44+01:00","worker_label":"claude/demo · bee-1"},{"blocked_gate":null,"blocked_reason":null,"comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":null,"generation":1,"key":"2","state":"working","title":"演示块 · 进行中的接线","updated_at":"2026-12-03T21:38:44+01:00","worker_label":"claude/demo · bee-2"},{"blocked_gate":"merge","blocked_reason":"等你拍板：演示硬闸是否放行","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":"https://example.invalid/demo/example/issues/1#delivered","generation":1,"key":"3","state":"blocked","title":"演示块 · 等拍板的合并","updated_at":"2026-12-03T21:38:44+01:00","worker_label":"codex/demo · bee-3"}],"board":"demo/example#1","observed_at":"2026-12-03T21:38:44+01:00","plan_id":"demo-plan","reason":"","status":"ok","summary":{"blocked":1,"done":1,"total":3,"working":1},"title":"演示看板 · demo board","url":"https://example.invalid/demo/example/issues/1"}],"collecting":[],"config":{"observed_at":"2026-12-03T21:38:44+01:00","sections":[{"columns":["角色","选择","来源"],"heading":"阵容 · 本机默认","rows":[["工蜂","Claude 子代理，否则 Devin","内置默认（queen/references/lineup.md）"],["守卫蜂","claude / haiku","内置默认（queen/references/lineup.md）"],["侦察蜂","verify-review.md 的第一个侦察蜂","内置默认（queen/references/lineup.md）"]]},{"columns":["类别","范围","合并前要的记录"],"heading":"合并规则 · queen demo","note":"演示数据","rows":[["第 1 类","docs/tests/tooling","guard 蜂跑测试"],["第 2 类","产品代码","guard + scout 评审"],["第 3 类","公开界面与安全","用户在 PR 上亲自验收"]]}],"status":"ok"},"coverage":{"boards":{"configured":true,"connected":true,"note":"","partial":false},"panes":{"connected":true},"processes":{"connected":true},"sessions":{"mode":"demo","note":"演示蜂巢 — 展示用数据，不是真实蜂群。"},"tasks":{"count":0,"note":"","status":"unconfigured"}},"etag":"\"1d1f2e360ed05ccb080661aa\"","gate":{"cores":8,"io_avg10":4.2,"io_max":30.0,"io_state":"ok","limit":8.0,"load":3.4,"load_factor":1.0,"observed_at":"2026-12-03T21:38:44+01:00","reason":null,"source":"演示数据","verdict":"ok"},"mode":"demo","model_pool":{"active":[{"client":"claude","enabled":true,"family":"claude","id":"claude","label":"Claude","model":"fable","roles":["worker","guard","scout"],"url":"https://claude.ai/settings/usage","vendor":"claude"},{"client":"codex","enabled":true,"family":"openai","id":"codex","label":"Codex","model":"gpt-6.2-astra","roles":["worker","guard","scout"],"url":"https://chatgpt.com/codex/settings/usage","vendor":"codex"},{"client":"agy","enabled":true,"family":"gemini","id":"agy_gemini","label":"AGY · Gemini","model":"gemini-4-neon-high","roles":["guard","scout"],"url":"https://one.google.com","vendor":"antigravity"},{"client":"agy","enabled":true,"family":"claude","id":"agy_claude","label":"AGY · Claude/GPT","model":"claude-opus-5-5-high","roles":["worker","guard","scout"],"url":"https://one.google.com","vendor":"antigravity"}],"configured":false,"floors":{"r5h":5.0,"r7d":5.0},"source":"demo","status":"ok","unused":[{"client":"devin","enabled":false,"family":"devin","id":"devin","label":"Devin","model":"default","roles":["worker","guard","scout"],"url":"https://app.devin.ai/settings","vendor":"devin"}]},"needs_you":[{"agent":"codex","id":"need-pane-w1:p3","observed_at":"2026-12-03T21:38:44+01:00","pane":"w1:p3","reason":"标签 need: 等拍板：W3 是否合并","source":"fleet","title":"评审措辞等你拍板","workspace":"w1","workspace_label":"demo 蜂巢"},{"block_key":"3","board":"demo/example#1","gate":"merge","generation":1,"id":"demo/example#1::demo-need-3","observed_at":"2026-12-03T21:38:44+01:00","reason":"等你拍板：演示硬闸是否放行","source":"board","title":"演示块 · 等拍板的合并","url":"https://example.invalid/demo/example/issues/1"}],"observed_at":"2026-12-03T21:38:44+01:00","plugins":[{"id":"demo-board","observed_at":"2026-12-03T21:38:44+01:00","section_count":2,"status":"ok","title":"演示面板 · demo panel"}],"quota":{"observed_at":"2026-12-03T21:38:44+01:00","reason":null,"status":"partial","vendors":[{"note":null,"status":"ok","vendor":"claude","windows":[{"name":"5h","observed_at":"2026-12-03T21:38:44+01:00","pct":72.0,"remaining_text":"72%","reset_at":"12-01 01:00"}]},{"note":null,"status":"ok","vendor":"codex","windows":[{"name":"日","observed_at":"2026-12-03T21:38:44+01:00","pct":41.0,"remaining_text":"41%","reset_at":"11-30 08:00"},{"name":"周","observed_at":"2026-12-03T21:38:44+01:00","pct":63.0,"remaining_text":"63%","reset_at":"12-05 08:00"}]},{"note":"未知 · 该版本的读取方式仅支持 macOS","status":"unavailable","vendor":"devin","windows":[]},{"note":null,"status":"ok","vendor":"antigravity","windows":[{"name":"周","observed_at":"2026-12-03T21:38:44+01:00","pct":18.0,"remaining_text":"18%","reset_at":"12-04 12:00"}]}]},"sources":{"boards":{"lane":"slow","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":25.0},"config":{"lane":"slow","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":60.0},"fleet":{"lane":"fast","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":2.5},"local":{"lane":"fast","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":2.5},"model_pool":{"lane":"fast","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":60.0},"plugins":{"lane":"slow","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":60.0},"quota":{"lane":"slow","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":90.0},"sessions":{"lane":"fast","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":2.5},"tasks":{"lane":"fast","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":2.5}},"task_status":{"count":0,"note":"","status":"unconfigured"},"version":"hive/1"};</script>
 <script>
 const TOKEN = '__WIZARD_TOKEN__';
 const REMOTE_READONLY = '__REMOTE_READONLY__' === 'true';
@@ -233,7 +238,379 @@ const DEMO = typeof DEMO_JSON !== 'undefined' ? DEMO_JSON : null;
 const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls;
   if (text != null) e.textContent = text; return e; };
 const btn = (label, onclick, cls) => { const b = $('button', cls, label); b.onclick = onclick; return b; };
+const mpOwn = (o, k) => o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined;
+const mpList = v => Array.isArray(v) ? v : [];
 let last = [], logs = {}, shut = {}, busy = null, showCmd = {}, booted = false;
+let currentView = 'setup', consoleState = 'local', summaryState = 'checking', lastDrawer = null;
+
+// ----- bilingual i18n (default EN; toggle persisted in localStorage / ?lang=) ---
+const I18N = {
+  en: {
+    nav_label: 'Your workspace', setup_tab: 'Computer setup', swarm_tab: 'Swarm roster',
+    foot_strong: 'Local by design.', foot_line1: 'Your agents. Your machine.', foot_line2: 'No credentials leave here.',
+    crumb_root: 'Workspace', crumb_setup: 'Computer setup', crumb_swarm: 'Hive cockpit',
+    hero_eyebrow: 'A home for your agents',
+    title_setup: 'Prepare for takeoff.', title_swarm: 'A small swarm. Big ideas.',
+    lead_setup: 'A few checks. A little setup. One computer ready for the swarm.',
+    lead_swarm: 'Every agent has a place. See the state each one reports, without interrupting its work.',
+    footer_brand: 'MUSEHIVE / LOCAL SWARM CONSOLE',
+    footer_setup: 'One step closer to the swarm.', footer_swarm: 'Observe, never interrupt.',
+    setup_h2: 'Pre-flight checklist', setup_pill: 'THIS COMPUTER',
+    summary_checking: 'Checking…', summary_sub: 'Readiness checks',
+    summary_ready: (ok, n) => `${ok} / ${n} ready`,
+    summary_error: 'Error', demo_no_backend: 'Demo snapshot — no live backend',
+    recheck_all: 'Re-check all', done_txt: '✓ All set — this computer is ready. The hive is open.',
+    done_btn: 'Enter the swarm →',
+    btn_run: 'Run', btn_run_again: 'Run again', btn_running: 'Running…',
+    btn_cmd: 'Command', btn_hide_cmd: 'Hide cmd', btn_copy: 'Copy', btn_copied: 'Copied', btn_recheck: 'Re-check',
+    log_live: 'Live output', log_last: 'Output of the last run',
+    pill_local: 'LOCAL CONSOLE', pill_demo: 'DEMO', pill_stopped: 'STOPPED', pill_remote: 'REMOTE READ-ONLY',
+    video_link: '▶ Video ↗',
+    stop_btn: 'Stop console', stop_title: 'Stops only this console — never your agents',
+    stop_confirm: 'Confirm stop?', stop_stopping: 'Stopping…', stop_stopped: 'Stopped',
+    stop_done_note: 'musehive stopped safely. You can close this tab. None of your agents were touched.',
+    stop_busy: 'A setup step is still running', stop_err_prefix: 'Could not stop the console: ',
+    pulse_h3: 'Load & IO · Gate', fuel_h3: 'Quota · Fuel', mp_h3: 'Model pool',
+    hive_h2: 'Hive', hive_refresh: 'Refresh', secondary_summary: 'Config & plugins',
+    mode_demo: 'DEMO · READ ONLY', mode_live: 'LIVE · READ ONLY',
+    reading_hive: 'Reading hive…', collecting: 'collecting…',
+    dock_both_ok: 'Local panes and connected boards are clear',
+    dock_pane_ok: 'Local panes clear', dock_pane_collecting: 'Collecting panes — status unknown',
+    dock_pane_off: 'Panes not connected',
+    dock_board_ok: 'connected boards clear', dock_board_partial: 'some boards unreachable',
+    dock_board_collecting: 'collecting boards', dock_board_down: 'boards unreachable',
+    dock_board_off: 'boards not connected — remote to-dos unknown',
+    dock_alert: n => n === 1 ? '1 bee needs you' : `${n} bees need you`,
+    tag_demo: 'Demo', tag_local: 'Local', need_fallback: 'Needs you',
+    gate_board: g => 'Board · gate ' + (g || 'unset'), tag_todo: 'To-do',
+    open_github: 'Open GitHub ↗',
+    cpu_load: 'CPU load', io_pressure: 'IO pressure', gate_ok: 'PASS', gate_wait: 'THROTTLE',
+    gate_ok_reason: 'Both within limits', unreadable: 'unreadable',
+    no_reading: 'No reading', unknown: 'unknown', quota_off: 'swarm-quota not connected',
+    fuel_meta: (r, o) => `Resets ${r} · sampled ${o}`,
+    mp_err: '! Failed to read model pool config',
+    mp_active: 'Active', mp_unused: 'Unused', mp_empty: 'None',
+    mp_open_title: 'Open official quota / billing page',
+    mp_disabled: 'Disabled', mp_disabled_tip: 'This pool is disabled',
+    mp_unk: 'Unknown', mp_cool: low => 'Cool ' + low,
+    mp_only7d: low => '7d only ' + low, mp_only5h: low => '5h only ' + low, mp_ready: low => 'Ready ' + low,
+    mp_no_reading: 'no reading',
+    mp_meta_src: s => 'Source ' + s,
+    mp_meta_floor: (r5, r7) => `Cooldown 5h ≤${r5}% · 7d ≤${r7}%`,
+    mp_meta_hint: 'Read-only · click icon to open official quota page',
+    src_plain: 'local session',
+    badge_queen: 'QUEEN · COORDINATOR', badge_task: 'Task bee',
+    model_unreported: 'Model not reported', stale_prefix: 'stale · ',
+    tasks_title: 'Tasks', tasks_err: 'Status unavailable', tasks_empty: 'No tasks yet',
+    chamber_working: 'Working', chamber_attention: 'Needs you / waiting', chamber_resting: 'Resting / recorded',
+    resting_hide: 'Hide history', resting_more: n => `Show ${n} more archived`,
+    hive_empty: 'The hive is quiet — no bees online yet.',
+    boards_title: 'Boards', board_err: '! Board unreachable', board_empty: 'No blocks on this board',
+    drawer_close: '✕ Close', open_link: 'Open link ↗',
+    drawer_board_prefix: 'Board · ', drawer_block_prefix: ' · Block #',
+    role_queen: 'coordinator · Queen',
+    fresh_yes: 'fresh (live)', fresh_no: 'stale (recorded)',
+    kv_source: 'Source', kv_kind: 'Kind', kv_task_id: 'Task ID', kv_bee_role: 'Bee role',
+    kv_client: 'Client', kv_task_state: 'Backend state', kv_repo: 'Repo', kv_sha: 'Commit',
+    kv_idle: 'Idle (s)', kv_exit: 'Exit code', kv_status: 'Status', kv_mode: 'Mode',
+    kv_class: 'Class', kv_pane: 'Pane', kv_workspace: 'Workspace', kv_title: 'Title',
+    kv_role: 'Role', kv_model: 'Model', kv_labels: 'Labels', kv_board: 'Boards',
+    kv_block: 'Block', kv_gen: 'Generation', kv_board_state: 'Board state',
+    kv_session_status: 'Session status', kv_queen_at: 'Queen check-in', kv_note: 'Note',
+    kv_fresh: 'Freshness', kv_observed: 'Observed at', kv_pr: 'Deliverable PR',
+    kv_comment: 'Board comment', kv_board_link: 'Board link', kv_blk_comment: 'Comment',
+    kv_worker: 'Worker', kv_gate: 'Gate', kv_blocked_reason: 'Blocked reason', kv_updated: 'Updated',
+    cfg_off: 'swarm-config not connected',
+    plug_sections: n => n === 1 ? '1 section' : `${n} sections`,
+    plug_demo_locked: 'Not expandable in demo', plug_collapse: 'Collapse',
+    plug_expand: 'Expand details', plug_loading: 'Loading…', plug_err: 'Failed to load',
+    cov_panes_on: 'Panes connected', cov_panes_off: 'Panes not connected',
+    cov_proc: ok => 'Processes' + (ok ? ' ✓' : ' —'),
+    cov_sessions: m => 'Sessions ' + m, cov_boards_on: 'Boards connected ✓',
+    profile_updates: 'Updates: ',
+  },
+  zh: {
+    nav_label: '工作区', setup_tab: '本机准备', swarm_tab: '蜂巢总览',
+    foot_strong: '本地优先。', foot_line1: '你的智能体，跑在你的机器上。', foot_line2: '凭据绝不离开本机。',
+    crumb_root: '工作区', crumb_setup: '本机准备', crumb_swarm: '蜂巢驾驶舱',
+    hero_eyebrow: '智能体本地大本营',
+    title_setup: '准备起飞。', title_swarm: '小小蜂群，大大想法。',
+    lead_setup: '几项体检，一步到位，让这台机器随时迎接蜂群。',
+    lead_swarm: '每只智能体各就各位。实时看清每只的状态，绝不打断干活。',
+    footer_brand: 'MUSEHIVE / 本地蜂群控制台',
+    footer_setup: '离蜂群更近一步。', footer_swarm: '只观察，不打扰。',
+    setup_h2: '起飞前体检', setup_pill: '本机',
+    summary_checking: '检查中…', summary_sub: '就绪检查',
+    summary_ready: (ok, n) => `${ok} / ${n} 项就绪`,
+    summary_error: '出错', demo_no_backend: '演示快照 — 无实时后端',
+    recheck_all: '全部重检', done_txt: '✓ 全部就绪 — 这台机器已准备好，蜂巢已开放。',
+    done_btn: '进入蜂巢 →',
+    btn_run: '运行', btn_run_again: '重新运行', btn_running: '运行中…',
+    btn_cmd: '命令', btn_hide_cmd: '收起命令', btn_copy: '复制', btn_copied: '已复制', btn_recheck: '重检',
+    log_live: '实时输出', log_last: '上次运行输出',
+    pill_local: '本地控制台', pill_demo: '演示', pill_stopped: '已停止', pill_remote: '远程只读 · Read-only',
+    video_link: '▶ 视频 ↗',
+    stop_btn: '停止控制台', stop_title: '仅停止本控制台 — 不会影响任何智能体',
+    stop_confirm: '确认停止？', stop_stopping: '停止中…', stop_stopped: '已停止',
+    stop_done_note: 'musehive 已安全停止，可以关闭此标签页。你的所有智能体均未受影响。',
+    stop_busy: '仍有安装步骤正在运行', stop_err_prefix: '无法停止控制台：',
+    pulse_h3: '负载与 IO · Gate', fuel_h3: '额度 · Quota fuel', mp_h3: '模型池 · Model pool',
+    hive_h2: '蜂巢', hive_refresh: '刷新', secondary_summary: '配置与扩展面板 · Config & plugins',
+    mode_demo: '演示 · 只读', mode_live: '实时 · 只读',
+    reading_hive: '读取蜂巢…', collecting: '采集中…',
+    dock_both_ok: '本机窗格与已接看板均无阻塞',
+    dock_pane_ok: '本机窗格无阻塞', dock_pane_collecting: '窗格采集中，无法判断',
+    dock_pane_off: '窗格未接入',
+    dock_board_ok: '已接看板无阻塞', dock_board_partial: '部分看板不可达',
+    dock_board_collecting: '看板采集中', dock_board_down: '看板不可达',
+    dock_board_off: '看板未接入，无法判断远端看板待办',
+    dock_alert: n => `${n} 只蜜蜂等你 · Needs You`,
+    tag_demo: '演示', tag_local: '本机', need_fallback: '等你',
+    gate_board: g => '看板 · 硬闸 ' + (g || '未标闸'), tag_todo: '待办',
+    open_github: '打开 GitHub ↗',
+    cpu_load: 'CPU 负载', io_pressure: 'IO 压力', gate_ok: '放行', gate_wait: '限流',
+    gate_ok_reason: '两项都在上限内', unreadable: '读不了',
+    no_reading: '无读数', unknown: '未知', quota_off: 'swarm-quota 未接入',
+    fuel_meta: (r, o) => `重置 ${r} · 采样 ${o}`,
+    mp_err: '! 模型池配置读不了',
+    mp_active: '使用中 · Active', mp_unused: '未使用 · Unused', mp_empty: '无',
+    mp_open_title: '打开官方额度/充值页',
+    mp_disabled: '未启用', mp_disabled_tip: '这个池没有启用',
+    mp_unk: '未知', mp_cool: low => '冷却 ' + low,
+    mp_only7d: low => '仅7d ' + low, mp_only5h: low => '仅5h ' + low, mp_ready: low => '可用 ' + low,
+    mp_no_reading: '无读数',
+    mp_meta_src: s => '来源 ' + s,
+    mp_meta_floor: (r5, r7) => `冷却线 5h ≤${r5}% · 7d ≤${r7}%`,
+    mp_meta_hint: '只读 · 点图标打开官方额度/充值页',
+    src_plain: '本机普通会话',
+    badge_queen: '蜂后 · COORDINATOR', badge_task: '任务蜂',
+    model_unreported: '未上报模型', stale_prefix: '旧 · ',
+    tasks_title: '任务状态 · Tasks', tasks_err: '状态暂不可用', tasks_empty: '暂无任务',
+    chamber_working: '工作中 · Working', chamber_attention: '等你与等待 · Needs you / waiting', chamber_resting: '休眠与记录 · Resting / recorded',
+    resting_hide: '收起历史记录', resting_more: n => `展开其余 ${n} 条历史记录`,
+    hive_empty: '蜂巢暂时是空的 — 还没有蜜蜂上线。',
+    boards_title: '看板进度 · Boards', board_err: '! 看板不可达', board_empty: '看板上没有块',
+    drawer_close: '✕ 关闭', open_link: '打开链接 ↗',
+    drawer_board_prefix: '看板 · ', drawer_block_prefix: ' · 块 #',
+    role_queen: 'coordinator · 蜂后',
+    fresh_yes: 'fresh（活着）', fresh_no: 'stale（旧读数/记录）',
+    kv_source: '来源', kv_kind: '类型', kv_task_id: '任务 ID', kv_bee_role: '蜂名',
+    kv_client: '客户端', kv_task_state: '后端状态', kv_repo: '仓库', kv_sha: '提交',
+    kv_idle: '空闲秒数', kv_exit: '退出码', kv_status: '状态', kv_mode: '模式',
+    kv_class: '类别', kv_pane: '窗格', kv_workspace: '工作区', kv_title: '标题',
+    kv_role: '角色', kv_model: '模型', kv_labels: '标签', kv_board: '看板',
+    kv_block: '块', kv_gen: '世代', kv_board_state: '看板状态',
+    kv_session_status: '记录状态', kv_queen_at: '蜂后签到', kv_note: '备注',
+    kv_fresh: '新鲜度', kv_observed: '采样时间', kv_pr: '交付 PR',
+    kv_comment: '看板评论', kv_board_link: '看板链接', kv_blk_comment: '评论',
+    kv_worker: '工蜂', kv_gate: '硬闸', kv_blocked_reason: '阻塞原因', kv_updated: '更新',
+    cfg_off: 'swarm-config 未接入',
+    plug_sections: n => `${n} 节`,
+    plug_demo_locked: '演示中不可展开', plug_collapse: '收起',
+    plug_expand: '展开详情', plug_loading: '读取中…', plug_err: '读取失败',
+    cov_panes_on: '窗格已接入', cov_panes_off: '窗格未接入',
+    cov_proc: ok => '进程读数' + (ok ? ' ✓' : ' —'),
+    cov_sessions: m => '会话 ' + m, cov_boards_on: '看板已接入 ✓',
+    profile_updates: '更新来源：',
+  },
+};
+const SRC_L = {
+  en: { fleet: 'herdr pane', local_proc: 'local proc', session: 'session log', board: 'board record', swarm_status: 'task status' },
+  zh: { fleet: 'herdr 窗格', local_proc: '本机进程', session: '会话记录', board: '看板记录', swarm_status: '任务状态' },
+};
+const MP_ROLE_L = {
+  en: { worker: 'worker', guard: 'guard', scout: 'scout' },
+  zh: { worker: '工', guard: '守', scout: '侦' },
+};
+const MP_SOURCE_L = {
+  en: { config: 'config file', builtin: 'built-in default', demo: 'demo' },
+  zh: { config: '配置文件', builtin: '内置默认', demo: '演示' },
+};
+const STEP_ZH = {
+  '1. Prerequisites': '1. 基础环境', '2. Agent CLI': '2. 智能体 CLI',
+  '3. Swarm skills': '3. 蜂群技能包', '4. This console': '4. 本机控制台',
+  'Python 3.11 or newer': 'Python 3.11 或更高版本',
+  'git installed': '已安装 git',
+  'One agent CLI installed (any of claude, codex, devin)': '至少安装一个智能体 CLI（claude / codex / devin）',
+  "Swarm skills pack complete in one client's skills folder": '蜂群技能包已完整安装到任一客户端 skills 目录',
+  'musehive command installed (~/.local/bin or $MUSEHIVE_BIN_DIR)': '已安装 musehive 启动命令（~/.local/bin 或 $MUSEHIVE_BIN_DIR）',
+};
+// Maps known backend/demo Chinese strings into idiomatic English when LANG === 'en'.
+const BACKEND_EN = {
+  '蜂后': 'Queen', '工蜂': 'Worker', '守卫蜂': 'Guard', '侦察蜂': 'Scout', '任务蜂': 'Task bee',
+  '蜂后 · 在岗': 'Queen · on duty', '蜂后 queen': 'Queen', 'demo 蜂巢': 'demo hive',
+  '进程正常退出': 'Exited cleanly', '已手动停止': 'Stopped manually',
+  '暂无任务': 'No tasks yet', '状态暂不可用': 'Status unavailable',
+  '蜂后会话未在本机运行或已离开': 'Queen session is not running locally or has left',
+  '看板未接入（未配置 ~/.config/swarm-hive/boards 或 SWARM_HIVE_BOARDS）': 'Boards not connected (~/.config/swarm-hive/boards or SWARM_HIVE_BOARDS unset)',
+  '看板不可达（保留上次结果或请检查 gh/网络）': 'Boards unreachable (keeping last snapshot; check gh/network)',
+  '看板未接入（找不到 board_fold.py）': 'Boards not connected (board_fold.py not found)',
+  '部分看板不可达': 'Some boards unreachable', '看板采集中': 'Collecting boards',
+  'herdr / my-rules 未接入': 'herdr / my-rules not connected',
+  'swarm-quota 未接入': 'swarm-quota not connected', 'swarm-config 未接入': 'swarm-config not connected',
+  'swarm-hive 未接入': 'swarm-hive not connected', 'board_fold 未接入': 'board_fold not connected',
+  '配置有误': 'Invalid config', 'herdr 状态 blocked': 'herdr status: blocked',
+  '类别 needs-you': 'class: needs-you', '本机读数（queen gate 同规则）': 'Local reading (queen gate rules)',
+  '没有 gh': 'gh CLI not found', 'gh 输出不是合法 JSON': 'Invalid JSON output from gh',
+  '全部看板读不了': 'All boards unreadable', '显式配置文件不存在': 'Explicit config file not found',
+  '配置 JSON 语法错误': 'Invalid JSON syntax in config', '配置文件不是 UTF-8 文本': 'Config file is not valid UTF-8',
+  '计划': 'Plan', '日': 'Daily', '周': 'Weekly',
+  '窗口': 'Window', '剩余': 'Remaining', '重置': 'Resets', '采集': 'Sampled',
+  '无数据': 'No data', '待刷新': 'Stale', '未知': 'Unknown',
+  '该版本的读取方式仅支持 macOS': 'Reader only supports macOS',
+  '未知 · 该版本的读取方式仅支持 macOS': 'Unknown · reader only supports macOS',
+  '未取得唯一账号的额度窗口': 'No unique account quota window found',
+  '未找到 codexbar': 'codexbar not found', '查询超时': 'Query timed out',
+  '查询失败或返回格式无法识别': 'Query failed or unrecognized output',
+  '演示数据': 'Demo data', '演示蜂巢 — 展示用数据，不是真实蜂群。': 'Demo hive — sample data, not a live swarm.',
+  '分派 W2 蜂巢驾驶舱': 'Dispatching W2 hive cockpit',
+  '等 E074 的远端结果': 'Waiting on remote E074 results',
+  '评审措辞等你拍板': 'Review wording needs your sign-off',
+  '等拍板：W3 是否合并': 'Decision needed: merge W3?',
+  '标签 need: 等拍板：W3 是否合并': 'label need: Decision needed: merge W3?',
+  '演示面板 · demo panel': 'Demo panel', '演示看板 · demo board': 'Demo board',
+  '演示块 · 已完成的骨架': 'Demo block · completed scaffold',
+  '演示块 · 进行中的接线': 'Demo block · active wiring',
+  '演示块 · 等拍板的合并': 'Demo block · merge awaiting sign-off',
+  '等你拍板：演示硬闸是否放行': 'Needs sign-off: approve demo merge gate?',
+  '阵容 · 本机默认': 'Lineup · local default', '合并规则 · queen demo': 'Merge rules · queen demo',
+  '角色': 'Role', '选择': 'Selection', '来源': 'Source',
+  '类别': 'Tier', '范围': 'Scope', '合并前要的记录': 'Required before merge',
+  'Claude 子代理，否则 Devin': 'Claude subagent, fallback Devin',
+  '内置默认（queen/references/lineup.md）': 'Built-in default (queen/references/lineup.md)',
+  'verify-review.md 的第一个侦察蜂': 'First scout from verify-review.md',
+  '第 1 类': 'Tier 1', '第 2 类': 'Tier 2', '第 3 类': 'Tier 3',
+  'guard 蜂跑测试': 'Guard bee runs tests', '产品代码': 'Product code',
+  'guard + scout 评审': 'Guard + scout review', '公开界面与安全': 'Public UI & security',
+  '用户在 PR 上亲自验收': 'Human sign-off on PR',
+};
+const BACKEND_PATTERNS = [
+  [/^蜂后 · (.+)$/, m => 'Queen · ' + trData(m[1], 1)],
+  [/^load ([0-9.]+) 超过上限 ([0-9.]+)$/, m => `load ${m[1]} exceeds limit ${m[2]}`],
+  [/^标签 (.+)$/, m => 'label ' + trData(m[1], 1)],
+  [/^([A-Za-z0-9_.-]+):\s*(.+)$/, m => m[1] + ': ' + trData(m[2], 1)],
+  [/^(\S+) 未接入（([^）]+)）$/, m => `${m[1]} not connected (${m[2]})`],
+  [/^插件读取失败（([^）]+)）$/, m => `Plugin failed to load (${m[1]})`],
+  [/^未知 · (.+)$/, m => 'Unknown · ' + trData(m[1], 1)],
+  [/^([0-9.]+) 秒内没读完$/, m => `timed out after ${m[1]}s`],
+  [/^gh 退出码 (\d+)(.*)$/, m => `gh exited ${m[1]}${m[2]}`],
+  [/^合并规则 · (.+)$/, m => `Merge rules · ${m[1]}`],
+  [/^(.+) 须为布尔值$/, m => `${m[1]} must be a boolean`],
+  [/^(.+) 须为对象$/, m => `${m[1]} must be an object`],
+  [/^(.+) 须为列表$/, m => `${m[1]} must be a list`],
+  [/^(.+) 须为非空字符串$/, m => `${m[1]} must be a non-empty string`],
+  [/^(.+) 须为 0–100 的有限数$/, m => `${m[1]} must be a finite number in 0–100`],
+  [/^配置文件超过 (\d+) KB$/, m => `Config file exceeds ${m[1]} KB`],
+  [/^配置文件读不了（([^）]+)）$/, m => `Cannot read config file (${m[1]})`],
+  [/^pools 超过 (\d+) 项$/, m => `pools exceeds ${m[1]} entries`],
+  [/^pools\[(\d+)\]\.id 与 pools\[(\d+)\]\.id 重复$/, m => `pools[${m[1]}].id duplicates pools[${m[2]}].id`],
+  [/^配置须为 version 为 (\d+) 的 JSON 对象$/, m => `Config must be a JSON object with version ${m[1]}`],
+  [/^四家都没有读数（(.+)）$/, m => `No quota readings from any vendor (${m[1]})`],
+  [/^未找到 codexbar：(.+)$/, m => `codexbar not found: ${m[1]}`],
+  [/^插件内部错误：(.+)$/, m => `Plugin internal error: ${m[1]}`],
+];
+function detectLang() {
+  try {
+    if (typeof location !== 'undefined' && location.search) {
+      const q = new URLSearchParams(location.search).get('lang');
+      if (q === 'en' || q === 'zh') return q;
+    }
+  } catch {}
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const s = localStorage.getItem('musehive_lang');
+      if (s === 'en' || s === 'zh') return s;
+    }
+  } catch {}
+  return 'en';
+}
+let LANG = detectLang();
+const t = (k, ...args) => {
+  const v = mpOwn(I18N[LANG], k) ?? mpOwn(I18N.en, k);
+  return typeof v === 'function' ? v(...args) : (v ?? k);
+};
+function trData(s, depth) {
+  if (typeof s !== 'string' || !s || LANG !== 'en' || (depth || 0) > 2) return s;
+  const hit = mpOwn(BACKEND_EN, s);
+  if (hit !== undefined) return hit;
+  for (const [re, fn] of BACKEND_PATTERNS) {
+    const m = re.exec(s);
+    if (m) return fn(m);
+  }
+  return s;
+}
+function trStep(s) { return LANG === 'zh' ? (mpOwn(STEP_ZH, s) || s) : s; }
+const setTxt = (id, text) => { const e = document.getElementById(id); if (e) e.textContent = text; };
+function applyStaticLang() {
+  if (document.documentElement) document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en';
+  for (const code of ['en', 'zh']) {
+    const b = document.getElementById('lang-' + code);
+    if (b) b.setAttribute('aria-pressed', String(LANG === code));
+  }
+  setTxt('nav-label', t('nav_label'));
+  setTxt('setup-tab-txt', t('setup_tab'));
+  setTxt('swarm-tab-txt', t('swarm_tab'));
+  setTxt('foot-strong', t('foot_strong'));
+  setTxt('foot-line1', t('foot_line1'));
+  setTxt('foot-line2', t('foot_line2'));
+  setTxt('crumb-root', t('crumb_root'));
+  setTxt('video-link', t('video_link'));
+  setTxt('hero-eyebrow', t('hero_eyebrow'));
+  setTxt('setup-h2', t('setup_h2'));
+  setTxt('setup-pill', t('setup_pill'));
+  setTxt('summary-sub', t('summary_sub'));
+  setTxt('recheck', t('recheck_all'));
+  setTxt('done-txt', t('done_txt'));
+  setTxt('done-btn', t('done_btn'));
+  setTxt('pulse-h3', t('pulse_h3'));
+  setTxt('fuel-h3', t('fuel_h3'));
+  setTxt('mp-h3', t('mp_h3'));
+  setTxt('hive-h2-txt', t('hive_h2'));
+  setTxt('hive-refresh', t('hive_refresh'));
+  setTxt('secondary-summary', t('secondary_summary'));
+  setTxt('footer-brand', t('footer_brand'));
+  const isSwarm = currentView === 'swarm';
+  setTxt('breadcrumb', isSwarm ? t('crumb_swarm') : t('crumb_setup'));
+  setTxt('page-title', isSwarm ? t('title_swarm') : t('title_setup'));
+  setTxt('page-lead', isSwarm ? t('lead_swarm') : t('lead_setup'));
+  setTxt('footer-note', isSwarm ? t('footer_swarm') : t('footer_setup'));
+  const sb = document.getElementById('stop-btn');
+  if (sb && !stopArmed) {
+    sb.title = DEMO ? t('demo_no_backend') : t('stop_title');
+    if (consoleState === 'stopped') sb.textContent = t('stop_stopped');
+    else if (consoleState !== 'stopping') sb.textContent = t('stop_btn');
+  }
+  if (DEMO) {
+    recheck.title = t('demo_no_backend');
+    setTxt('console-pill', t('pill_demo'));
+  } else if (consoleState === 'stopped') {
+    setTxt('console-pill', t('pill_stopped'));
+    stopNote('dock-calm', t('stop_done_note'));
+  } else if (REMOTE_READONLY) {
+    setTxt('remote-badge', t('pill_remote'));
+  } else {
+    setTxt('console-pill', t('pill_local'));
+  }
+  if (summaryState === 'checking') summary.textContent = t('summary_checking');
+  else if (summaryState === 'demo') summary.textContent = t('demo_no_backend');
+  else if (summaryState === 'error') summary.textContent = t('summary_error');
+}
+function setLang(next) {
+  if (next !== 'en' && next !== 'zh') return;
+  LANG = next;
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem('musehive_lang', LANG); } catch {}
+  applyStaticLang();
+  if (last.length) render(last);
+  if (lastPayload) renderHive(lastPayload);
+  else {
+    setTxt('needs-dock', t('reading_hive'));
+    renderPulse(null);
+    renderFuel(null);
+  }
+  const dr = document.getElementById('bee-drawer');
+  if (dr && !dr.hidden && lastDrawer) lastDrawer();
+}
+function getLang() { return LANG; }
 
 // Only fixed SVG markup goes through innerHTML; all source data uses textContent.
 // Body+wings are one static subtree for the card's whole life; crown and Zzz are
@@ -267,14 +644,15 @@ function beeDeco(card, crowned, sleeping) {
 document.getElementById('hero-bee').append(bee().svg);
 
 function view(name) {
+  currentView = name;
   const isSwarm = name === 'swarm';
   document.getElementById('setup-view').hidden = isSwarm;
   document.getElementById('swarm-view').hidden = !isSwarm;
   for (const tab of ['setup', 'swarm']) document.getElementById(tab + '-tab').setAttribute('aria-pressed', String(tab === name));
-  document.getElementById('breadcrumb').textContent = isSwarm ? 'Hive cockpit' : 'Computer setup';
-  document.getElementById('page-title').textContent = isSwarm ? 'A small swarm. Big ideas.' : 'Prepare for takeoff.';
-  document.getElementById('page-lead').textContent = isSwarm ? "Every agent has a place. See the state each one reports, without interrupting its work." : 'A few checks. A little setup. One computer ready for the swarm.';
-  document.getElementById('footer-note').textContent = isSwarm ? 'Observe, never interrupt.' : 'One step closer to the swarm.';
+  setTxt('breadcrumb', isSwarm ? t('crumb_swarm') : t('crumb_setup'));
+  setTxt('page-title', isSwarm ? t('title_swarm') : t('title_setup'));
+  setTxt('page-lead', isSwarm ? t('lead_swarm') : t('lead_setup'));
+  setTxt('footer-note', isSwarm ? t('footer_swarm') : t('footer_setup'));
   if (isSwarm) startHive(); else { stopHive(); closeDrawer(); }
 }
 
@@ -282,18 +660,16 @@ function view(name) {
 const hive = { etag: null, timer: null, on: false, inflight: false };
 const pluginDetails = new Map();   // pid -> {state:'loading'|'ok'|'error', panel, error}
 let lastPayload = null;
-const SRC = { fleet: 'herdr 窗格', local_proc: '本机进程', session: '会话记录', board: '看板记录', swarm_status: '任务状态' };
 const VC = { claude: '#ec9e8f', codex: '#8fcea7', devin: '#82c9ca', agy: '#e8cd70',
              antigravity: '#e8cd70', gemini: '#e8cd70' };
 const FALLBACK = ['#dfed96', '#e9ae6c', '#aaa5e2', '#d5c08d'];
-const CHAMBERS = [['working', '工作中 · Working'], ['attention', '等你与等待 · Needs you / waiting'],
-                  ['resting', '休眠与记录 · Resting / recorded']];
+const CHAMBER_ZONES = ['working', 'attention', 'resting'];
 
 function shortTime(iso) { return typeof iso === 'string' && iso.length >= 19 ? iso.slice(11, 19) : (iso || ''); }
 function srcLabel(b) {
   const srcs = b.sources && b.sources.length > 1 ? b.sources : [b.source];
   const plain = b.source === 'local_proc' && srcs.length === 1 && b.role !== 'coordinator' && b.role !== 'queen';
-  return plain ? '本机普通会话' : srcs.map(s => SRC[s] || s).join(' + ');
+  return plain ? t('src_plain') : srcs.map(s => mpOwn(SRC_L[LANG], s) || s).join(' + ');
 }
 function setLive(t) {
   const p = document.getElementById('live-pill');
@@ -343,33 +719,33 @@ async function pollHive(force) {
 }
 
 function renderHive(d) {
-  document.getElementById('hive-mode').textContent = d.mode === 'demo' ? 'DEMO · READ ONLY' : 'LIVE · READ ONLY';
+  document.getElementById('hive-mode').textContent = d.mode === 'demo' ? t('mode_demo') : t('mode_live');
   renderDock(d); renderPulse(d.gate); renderFuel(d.quota); renderModelPool(d);
   lastData = d; renderBoards(d); renderChambers(d); renderSecondary(d);
   const c = d.coverage || {}, bits = [];
-  bits.push(c.panes && c.panes.connected ? '窗格已接入' : '窗格未接入');
-  bits.push('进程读数' + (c.processes && c.processes.connected ? ' ✓' : ' —'));
-  if (c.sessions) bits.push('会话 ' + (c.sessions.mode || '—'));
-  if (c.boards) bits.push(c.boards.note || (c.boards.connected ? '看板已接入 ✓' : ''));
+  bits.push(c.panes && c.panes.connected ? t('cov_panes_on') : t('cov_panes_off'));
+  bits.push(t('cov_proc', !!(c.processes && c.processes.connected)));
+  if (c.sessions) bits.push(t('cov_sessions', c.sessions.mode || '—'));
+  if (c.boards) bits.push(c.boards.note ? trData(c.boards.note) : (c.boards.connected ? t('cov_boards_on') : ''));
   document.getElementById('coverage-note').textContent = bits.filter(Boolean).join(' · ');
 }
 
 function calmDockText(d) {
-  // "均无阻塞" only when BOTH sides are verifiably fine; otherwise name the
+  // "clear" only when BOTH sides are verifiably fine; otherwise name the
   // source that is unconfigured, unreachable, partial or still collecting.
   const cov = d.coverage || {}, boards = cov.boards || {}, panes = cov.panes || {};
   const fleet = (d.sources || {}).fleet || {}, bsrc = (d.sources || {}).boards || {};
   const paneOK = !!(panes.connected && fleet.status === 'ok');
   const boardOK = !!(boards.connected && !boards.partial && bsrc.status === 'ok');
-  if (paneOK && boardOK) return '本机窗格与已接看板均无阻塞';
-  const p = paneOK ? '本机窗格无阻塞'
-    : fleet.status === 'collecting' ? '窗格采集中，无法判断'
-    : '窗格未接入';
-  const b = boardOK ? '已接看板无阻塞'
-    : boards.connected ? '部分看板不可达'
+  if (paneOK && boardOK) return t('dock_both_ok');
+  const p = paneOK ? t('dock_pane_ok')
+    : fleet.status === 'collecting' ? t('dock_pane_collecting')
+    : t('dock_pane_off');
+  const b = boardOK ? t('dock_board_ok')
+    : boards.connected ? t('dock_board_partial')
     : boards.configured === true
-      ? (bsrc.status === 'collecting' ? '看板采集中' : '看板不可达')
-    : '看板未接入，无法判断远端看板待办';
+      ? (bsrc.status === 'collecting' ? t('dock_board_collecting') : t('dock_board_down'))
+    : t('dock_board_off');
   return p + ' · ' + b;
 }
 
@@ -382,31 +758,31 @@ function renderDock(d) {
   }
   dock.className = 'dock dock-alert';
   const head = $('div', 'dock-head');
-  head.append($('span', 'breathe'), document.createTextNode(items.length + ' 只蜜蜂等你 · Needs You'),
-    $('span', 'pill', d.mode === 'demo' ? '演示' : '本机'));
+  head.append($('span', 'breathe'), document.createTextNode(t('dock_alert', items.length)),
+    $('span', 'pill', d.mode === 'demo' ? t('tag_demo') : t('tag_local')));
   const list = $('div', 'ny');
   for (const n of items) {
     const card = $('div', 'ny-card'), body = $('div');
     body.style.flex = '1'; body.style.minWidth = '0';
-    body.append($('div', 'ny-why', n.reason || '等你'));
+    body.append($('div', 'ny-why', n.reason ? trData(n.reason) : t('need_fallback')));
     const isBoard = n.source === 'board', isTodo = n.source === 'todo';
     body.append($('div', 'ny-meta', isBoard
-      ? [n.board, n.block_key ? '#' + n.block_key : '', n.title,
+      ? [n.board, n.block_key ? '#' + n.block_key : '', trData(n.title),
          shortTime(n.observed_at)].filter(Boolean).join(' · ')
-      : [n.pane, n.workspace_label || n.workspace, n.title,
+      : [n.pane, trData(n.workspace_label || n.workspace), trData(n.title),
          shortTime(n.observed_at)].filter(Boolean).join(' · ')));
     const pill = isBoard
-      ? $('span', 'ny-gate', '看板 · 硬闸 ' + (n.gate || '未标闸'))
-      : isTodo ? $('span', 'ny-gate', '待办')   // optional scripts/boss_todo.py queue
-      : $('span', 'bee-src', SRC[n.source] || n.source || '?');
+      ? $('span', 'ny-gate', t('gate_board', n.gate))
+      : isTodo ? $('span', 'ny-gate', t('tag_todo'))   // optional scripts/boss_todo.py queue
+      : $('span', 'bee-src', mpOwn(SRC_L[LANG], n.source) || n.source || '?');
     // Only a real http(s) link is ever rendered — anything else keeps Copy.
     if ((isBoard || isTodo) && typeof n.url === 'string' && /^https?:\/\//.test(n.url)) {
-      const a = $('a', 'ny-link', '打开 GitHub ↗');
+      const a = $('a', 'ny-link', t('open_github'));
       a.href = n.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
       card.append(pill, body, a);
     } else {
-      const cp = btn('Copy', () => copy([n.reason, n.pane, n.board,
-        n.workspace_label || n.workspace, n.title].filter(Boolean).join(' · '), cp), 'soft');
+      const cp = btn(t('btn_copy'), () => copy([trData(n.reason), n.pane, n.board,
+        trData(n.workspace_label || n.workspace), trData(n.title)].filter(Boolean).join(' · '), cp), 'soft');
       card.append(pill, body, cp);
     }
     list.append(card);
@@ -424,17 +800,17 @@ function gauge(label, pct, val, cls) {
 
 function renderPulse(gate) {
   const card = document.getElementById('pulse-body');
-  if (!gate) return card.replaceChildren($('div', 'fuel-note', 'collecting…'));
+  if (!gate) return card.replaceChildren($('div', 'fuel-note', t('collecting')));
   const loadPct = gate.limit ? Math.min(100, 100 * (gate.load || 0) / gate.limit) : 0;
   const ioPct = gate.io_avg10 == null ? 0 : Math.min(100, 100 * gate.io_avg10 / (gate.io_max || 30));
   const gl = $('div', 'gate-line');
   gl.append($('span', 'gate-pill ' + (gate.verdict === 'ok' ? 'ok' : 'wait'),
-    gate.verdict === 'ok' ? '放行' : '限流'),
-    $('span', '', gate.reason || (gate.verdict === 'ok' ? '两项都在上限内' : '')));
+    gate.verdict === 'ok' ? t('gate_ok') : t('gate_wait')),
+    $('span', '', gate.reason ? trData(gate.reason) : (gate.verdict === 'ok' ? t('gate_ok_reason') : '')));
   card.replaceChildren(
-    gauge('CPU 负载', loadPct, (gate.load == null ? '?' : gate.load.toFixed(1)) + ' / ' + (gate.limit || '?'),
+    gauge(t('cpu_load'), loadPct, (gate.load == null ? '?' : gate.load.toFixed(1)) + ' / ' + (gate.limit || '?'),
       loadPct >= 100 ? 'bad' : loadPct > 80 ? 'warn' : ''),
-    gauge('IO 压力', ioPct, gate.io_avg10 == null ? (gate.io_state === 'n/a' ? 'n/a' : '读不了')
+    gauge(t('io_pressure'), ioPct, gate.io_avg10 == null ? (gate.io_state === 'n/a' ? 'n/a' : t('unreadable'))
       : gate.io_avg10 + ' / ' + gate.io_max, ioPct > 85 ? 'bad' : ioPct > 60 ? 'warn' : ''),
     gl);
 }
@@ -444,14 +820,14 @@ function fuelRow(v) {
   row.append($('span', 'fuel-name', v.vendor || '?'));
   const w = $('div');
   if (v.status === 'unavailable' || !(v.windows || []).length) {
-    w.append($('div', 'fuel-note', v.note || '无读数'));
+    w.append($('div', 'fuel-note', v.note ? trData(v.note) : t('no_reading')));
   } else {
     for (const win of v.windows) {
       const line = $('div', 'fuel-line');
       const segs = $('span', 'segs' + (win.pct == null ? '' : win.pct < 20 ? ' bad' : win.pct < 50 ? ' warn' : ''));
       for (let i = 0; i < 10; i++) segs.append($('i', 'seg' + (win.pct != null && i < Math.round(win.pct / 10) ? ' on' : '')));
-      line.append(segs, $('b', 'gval', win.remaining_text || '—'), $('span', 'fuel-note', win.name || ''));
-      w.append(line, $('div', 'fuel-meta', '重置 ' + (win.reset_at || '未知') + ' · 采样 ' + (win.observed_at || '未知')));
+      line.append(segs, $('b', 'gval', trData(win.remaining_text) || '—'), $('span', 'fuel-note', trData(win.name) || ''));
+      w.append(line, $('div', 'fuel-meta', t('fuel_meta', win.reset_at ? trData(win.reset_at) : t('unknown'), win.observed_at ? trData(win.observed_at) : t('unknown'))));
     }
   }
   row.append(w);
@@ -460,9 +836,9 @@ function fuelRow(v) {
 
 function renderFuel(q) {
   const card = document.getElementById('fuel-body');
-  if (!q || q.status === 'collecting') return card.replaceChildren($('div', 'fuel-note', 'collecting…'));
+  if (!q || q.status === 'collecting') return card.replaceChildren($('div', 'fuel-note', t('collecting')));
   if (!(q.vendors || []).length)
-    return card.replaceChildren($('div', 'fuel-note', q.reason || 'swarm-quota 未接入'));
+    return card.replaceChildren($('div', 'fuel-note', q.reason ? trData(q.reason) : t('quota_off')));
   card.replaceChildren(...q.vendors.map(fuelRow));
 }
 
@@ -477,15 +853,12 @@ const MP_ICON = {
   devin: 'M3 2h7v2h2v2h1v4h-1v2h-2v2H3zM6 5v6h3V9h1V7H9V5z',
   other: 'M5 2h6v2h2v2h2v4h-2v2h-2v2H5v-2H3v-2H1V6h2V4h2z',
 };
-const MP_ROLE = { worker: '工', guard: '守', scout: '侦' };
-const MP_SOURCE = { config: '配置文件', builtin: '内置默认', demo: '演示' };
 // One vendor serving several pools: a pool reads only the windows that are its own.
 const MP_SPLIT = { antigravity: { agy_gemini: /gemini/i, agy_claude: /claude|gpt/i } };
 // Second check behind the script's allowlist: https, a plain host (so no user@),
 // then printable ASCII without spaces, control characters or quotes.
 const MP_HREF = /^https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?(?:[\/?#](?:(?![<>"'`\\])[!-~])*)?$/;
 const mpHref = u => typeof u === 'string' && u.length <= 300 && MP_HREF.test(u);
-const mpOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined, mpList = v => Array.isArray(v) ? v : [];
 
 function mpState(p, quota, floors) {
   // Read like the swarm router: at or under a floor is a cooldown, and one missing
@@ -496,25 +869,25 @@ function mpState(p, quota, floors) {
   const wins = mpList(v.windows).filter(w => w && typeof w.pct === 'number'
     && (!split || (own && own.test(String(w.name)))));
   const pick = re => (wins.find(w => re.test(w.name)) || {}).pct;
-  const r5 = pick(/5h|session/i), r7 = pick(/7d|week|周/i), txt = n => n == null ? '无读数' : n + '%';
+  const r5 = pick(/5h|session/i), r7 = pick(/7d|week|周/i), txt = n => n == null ? t('mp_no_reading') : n + '%';
   const tip = '5h ' + txt(r5) + ' · 7d ' + txt(r7), low = Math.round(Math.min(r5 ?? 100, r7 ?? 100)) + '%';
-  if (r5 == null && r7 == null) return ['unk', '未知', v.note || tip];
-  if (r5 <= floors.r5h || r7 <= floors.r7d) return ['cool', '冷却 ' + low, tip];
-  return ['ok', (r5 == null ? '仅7d ' : r7 == null ? '仅5h ' : '可用 ') + low, tip];
+  if (r5 == null && r7 == null) return ['unk', t('mp_unk'), v.note ? trData(v.note) : tip];
+  if (r5 <= floors.r5h || r7 <= floors.r7d) return ['cool', t('mp_cool', low), tip];
+  return ['ok', r5 == null ? t('mp_only7d', low) : r7 == null ? t('mp_only5h', low) : t('mp_ready', low), tip];
 }
 
 function mpChip(p, quota, floors) {
   const link = mpHref(p.url);
   const chip = $('div', 'mp-chip' + (p.enabled ? '' : ' off'));
   const open = $(link ? 'a' : 'span', 'mp-open'), ico = $('span', 'mp-ico');
-  if (link) { open.href = p.url; open.target = '_blank'; open.rel = 'noopener noreferrer'; open.title = '打开官方额度/充值页'; }
+  if (link) { open.href = p.url; open.target = '_blank'; open.rel = 'noopener noreferrer'; open.title = t('mp_open_title'); }
   ico.innerHTML = '<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="'
     + (mpOwn(MP_ICON, p.vendor + '/' + p.family) || mpOwn(MP_ICON, p.vendor) || MP_ICON.other) + '"/></svg>';
   ico.style.color = mpOwn(VC, p.vendor) || mpOwn(VC, p.family) || FALLBACK[0];
   open.append(ico, $('b', '', p.label || p.id || '?'));
   if (link) open.append($('span', 'mp-ext', '↗'));
-  const [cls, text, tip] = p.enabled ? mpState(p, quota, floors) : ['off', '未启用', '这个池没有启用'];
-  const st = $('span', 'mp-st ' + cls, text), roles = mpList(p.roles).map(r => mpOwn(MP_ROLE, r) || r).join('/');
+  const [cls, text, tip] = p.enabled ? mpState(p, quota, floors) : ['off', t('mp_disabled'), t('mp_disabled_tip')];
+  const st = $('span', 'mp-st ' + cls, text), roles = mpList(p.roles).map(r => mpOwn(MP_ROLE_L[LANG], r) || r).join('/');
   st.title = tip;
   chip.append(open, st, $('div', 'mp-meta mono', [p.model, roles].filter(Boolean).join(' · ')));
   return chip;
@@ -524,29 +897,29 @@ function renderModelPool(d) {
   const card = document.getElementById('model-pool'), body = document.getElementById('model-pool-body');
   const mp = d.model_pool || {}, parts = [], floors = mp.floors || {};
   card.hidden = mp.status !== 'ok' && mp.status !== 'error';      // module removed or not read yet
-  if (mp.status === 'error') parts.push($('div', 'board-err', '! 模型池配置读不了' + (mp.reason ? ' · ' + mp.reason : '')));
-  if (mp.status === 'ok') for (const [title, raw] of [['使用中 · Active', mp.active], ['未使用 · Unused', mp.unused]]) {
+  if (mp.status === 'error') parts.push($('div', 'board-err', t('mp_err') + (mp.reason ? ' · ' + trData(mp.reason) : '')));
+  if (mp.status === 'ok') for (const [title, raw] of [[t('mp_active'), mp.active], [t('mp_unused'), mp.unused]]) {
     const list = mpList(raw).filter(p => p && typeof p === 'object'), grid = $('div', 'mp-grid');
     grid.append(...list.map(p => mpChip(p, d.quota, floors)));
-    parts.push($('div', 'mp-group', title + ' · ' + list.length), list.length ? grid : $('div', 'fuel-note', '无'));
+    parts.push($('div', 'mp-group', title + ' · ' + list.length), list.length ? grid : $('div', 'fuel-note', t('mp_empty')));
   }
-  parts.push($('div', 'fuel-meta', ['来源 ' + (mpOwn(MP_SOURCE, mp.source) || '?'), ...(mp.status !== 'ok' ? [] : [floors.r5h != null && floors.r7d != null
-    && '冷却线 5h ≤' + floors.r5h + '% · 7d ≤' + floors.r7d + '%', '只读 · 点图标打开官方额度/充值页'])].filter(Boolean).join(' · ')));
+  parts.push($('div', 'fuel-meta', [t('mp_meta_src', mpOwn(MP_SOURCE_L[LANG], mp.source) || '?'), ...(mp.status !== 'ok' ? [] : [floors.r5h != null && floors.r7d != null
+    && t('mp_meta_floor', floors.r5h, floors.r7d), t('mp_meta_hint')])].filter(Boolean).join(' · ')));
   body.replaceChildren(...parts);
 }
 
-const chamberEls = new Map();   // zone -> {sec, grid, cnt}; sections stay mounted
+const chamberEls = new Map();   // zone -> {sec, h3, grid, cnt, more}; sections stay mounted
 const beeEls = new Map();       // b.id -> {card, zone}; live cards keep their node
 let lastData = null;
 let restingExpanded = false;     // user's choice survives the 3 s polls
 const RESTING_CAP = 4;
-let taskStatusEl = null;        // {sec, body} when task_status shows empty/error
+let taskStatusEl = null;        // {sec, h3, body} when task_status shows empty/error
 
 function beeBadges(b) {
   const out = [$('span', 'bee-src', srcLabel(b))];
-  if (b.role === 'coordinator') out.unshift($('span', 'bee-src queen', '蜂后 · COORDINATOR'));
+  if (b.role === 'coordinator') out.unshift($('span', 'bee-src queen', t('badge_queen')));
   if (b.source === 'swarm_status')
-    out.unshift($('span', 'bee-src' + (b.role === 'queen' ? ' queen' : ''), b.role_label || '任务蜂'));
+    out.unshift($('span', 'bee-src' + (b.role === 'queen' ? ' queen' : ''), b.role_label ? trData(b.role_label) : t('badge_task')));
   return out;
 }
 
@@ -563,14 +936,14 @@ function beeFill(card, b, zone) {
   beeDeco(card, b.role === 'coordinator' || b.role === 'queen' || /queen|蜂后/i.test(b.name || ''),
           zone === 'resting' && ['sleeping', 'idle'].includes(b.status));
   const p = card._p;
-  p.name.textContent = isTask ? (b.task_id || b.id || '?') : (b.name || '?');
+  p.name.textContent = isTask ? (b.task_id || b.id || '?') : (trData(b.name) || '?');
   p.badges.replaceChildren(...beeBadges(b));
-  p.status.textContent = [b.status, b.class && b.class !== b.status ? b.class : '',
+  p.status.textContent = [trData(b.status), b.class && b.class !== b.status ? trData(b.class) : '',
                         b.mode || ''].filter(Boolean).join(' · ');
-  p.model.textContent = isTask ? (b.model || 'Model not reported')
-    : (b.model && b.model !== 'Model not reported' ? b.model : (b.title || b.workspace_label || ''));
+  p.model.textContent = isTask ? (b.model || t('model_unreported'))
+    : (b.model && b.model !== 'Model not reported' ? b.model : (trData(b.title) || trData(b.workspace_label) || ''));
   p.model.title = p.model.textContent;
-  p.state.textContent = (b.fresh ? '' : '旧 · ') + (shortTime(b.observed_at) || '—');
+  p.state.textContent = (b.fresh ? '' : t('stale_prefix')) + (shortTime(b.observed_at) || '—');
 }
 
 function beeCard(b, zone) {
@@ -602,18 +975,20 @@ function renderChambers(d) {
   if (ts && (ts.status === 'error' || (ts.status === 'ok' && !ts.count))) {
     if (!taskStatusEl) {
       const sec = $('section', 'chamber task-status'), head = $('div', 'chamber-head');
-      const body = $('div', 'empty');
-      head.append($('h3', '', '任务状态 · Tasks'));
+      const h3 = $('h3', '', t('tasks_title')), body = $('div', 'empty');
+      head.append(h3);
       sec.append(head, body);
-      taskStatusEl = { sec, body };
+      taskStatusEl = { sec, h3, body };
     }
-    taskStatusEl.body.textContent = ts.status === 'error' ? '状态暂不可用' : '暂无任务';
+    taskStatusEl.h3.textContent = t('tasks_title');
+    taskStatusEl.body.textContent = ts.status === 'error' ? t('tasks_err') : t('tasks_empty');
     order.push(taskStatusEl.sec);
   } else if (taskStatusEl) {
     taskStatusEl.sec.remove();
     taskStatusEl = null;
   }
-  for (const [zone, title] of CHAMBERS) {
+  for (const zone of CHAMBER_ZONES) {
+    const title = t('chamber_' + zone);
     const bees = groups[zone];
     if (!bees.length) continue;
     // Crowned coordinators lead their chamber; the rest keep payload order.
@@ -622,18 +997,19 @@ function renderChambers(d) {
     const total = bees.length;
     let shown = bees;
     if (zone === 'resting' && total > RESTING_CAP) {
-      const t = b => String(b.observed_at || b.started || '');
-      shown = [...bees].sort((a, b) => t(b) < t(a) ? -1 : t(b) > t(a) ? 1 : 0);
+      const t0 = b => String(b.observed_at || b.started || '');
+      shown = [...bees].sort((a, b) => t0(b) < t0(a) ? -1 : t0(b) > t0(a) ? 1 : 0);
       if (!restingExpanded) shown = shown.slice(0, RESTING_CAP);
     }
     let ch = chamberEls.get(zone);
     if (!ch) {
       const sec = $('section', 'chamber'), head = $('div', 'chamber-head'), grid = $('div', 'bees');
-      const cnt = $('span', 'cnt');
-      head.append($('h3', '', title), cnt);
+      const h3 = $('h3', '', title), cnt = $('span', 'cnt');
+      head.append(h3, cnt);
       sec.append(head, grid);
-      chamberEls.set(zone, ch = { sec, grid, cnt, more: null });
+      chamberEls.set(zone, ch = { sec, h3, grid, cnt, more: null });
     }
+    ch.h3.textContent = title;
     ch.cnt.textContent = String(total);
     if (shown.length < total || (zone === 'resting' && total > RESTING_CAP)) {
       if (!ch.more) {
@@ -642,7 +1018,7 @@ function renderChambers(d) {
         ch.more.onclick = () => { restingExpanded = !restingExpanded; if (lastData) renderChambers(lastData); };
         ch.sec.append(ch.more);
       }
-      ch.more.textContent = restingExpanded ? '收起历史记录' : `展开其余 ${total - RESTING_CAP} 条历史记录`;
+      ch.more.textContent = restingExpanded ? t('resting_hide') : t('resting_more', total - RESTING_CAP);
     } else if (ch.more) { ch.more.remove(); ch.more = null; }
     // Evict bees that left this chamber (or the hive) before reordering: a stale
     // card sitting in a survivor's slot would force it through a DOM move —
@@ -672,7 +1048,7 @@ function renderChambers(d) {
     if (!groups[zone].length) { ch.sec.remove(); chamberEls.delete(zone); }
   for (const [id, e] of beeEls)
     if (!seen.has(id)) { e.card.remove(); beeEls.delete(id); }
-  if (!order.length) order.push($('div', 'empty', '蜂巢暂时是空的 — 还没有蜜蜂上线。'));
+  if (!order.length) order.push($('div', 'empty', t('hive_empty')));
   order.forEach((sec, i) => {
     if (host.children[i] !== sec) host.insertBefore(sec, host.children[i] || null);
   });
@@ -690,32 +1066,33 @@ const BSTATE = {
 function blockPill(board, blk) {
   const st = BSTATE[blk.state] || ['?', 'st-ready'];
   const p = $('button', 'bpill ' + st[1], st[0] + ' s' + (blk.key || '?'));
-  p.title = [blk.title, blk.state, blk.generation != null ? 'g' + blk.generation : '',
-    blk.worker_label, blk.blocked_reason].filter(Boolean).join(' · ');
+  p.title = [trData(blk.title), blk.state, blk.generation != null ? 'g' + blk.generation : '',
+    blk.worker_label, trData(blk.blocked_reason)].filter(Boolean).join(' · ');
   p.onclick = () => openBlockDrawer(board, blk);
   return p;
 }
 
 function boardCard(b) {
   const card = $('div', 'board-card'), head = $('div', 'board-head');
+  const titleText = trData(b.title) || b.board;
   // Board titles link out only when the url is a real http(s) one.
   if (typeof b.url === 'string' && /^https?:\/\//.test(b.url)) {
-    const a = $('a', 'board-title', b.title || b.board);
+    const a = $('a', 'board-title', titleText);
     a.href = b.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
     head.append(a);
   } else {
-    head.append($('span', 'board-title', b.title || b.board));
+    head.append($('span', 'board-title', titleText));
   }
   const s = b.summary || {}, total = s.total != null ? s.total : (b.blocks || []).length;
   head.append($('span', 'board-cnt', (s.done || 0) + ' / ' + total));
   card.append(head, $('div', 'board-sub', b.board));
   if (b.status !== 'ok') {
-    card.append($('div', 'board-err', '! 看板不可达' + (b.reason ? ' · ' + b.reason : '')));
+    card.append($('div', 'board-err', t('board_err') + (b.reason ? ' · ' + trData(b.reason) : '')));
     return card;
   }
   const pills = $('div', 'board-pills');
   for (const blk of b.blocks || []) pills.append(blockPill(b, blk));
-  if (!(b.blocks || []).length) pills.append($('span', 'board-sub', '看板上没有块'));
+  if (!(b.blocks || []).length) pills.append($('span', 'board-sub', t('board_empty')));
   card.append(pills);
   return card;
 }
@@ -724,7 +1101,7 @@ function renderBoards(d) {
   const host = document.getElementById('board-strip'), boards = d.boards || [];
   if (!boards.length) return host.replaceChildren();
   const sec = $('section', 'chamber'), head = $('div', 'chamber-head'), grid = $('div', 'board-grid');
-  head.append($('h3', '', '看板进度 · Boards'), $('span', 'cnt', String(boards.length)));
+  head.append($('h3', '', t('boards_title')), $('span', 'cnt', String(boards.length)));
   for (const b of boards) grid.append(boardCard(b));
   sec.append(head, grid);
   host.replaceChildren(sec);
@@ -733,16 +1110,16 @@ function renderBoards(d) {
 function fillDrawer(title, pairs, links) {
   const dr = document.getElementById('bee-drawer');
   const head = $('div', 'drawer-x');
-  head.append($('h3', '', title), btn('✕ 关闭', closeDrawer, 'soft'));
+  head.append($('h3', '', title), btn(t('drawer_close'), closeDrawer, 'soft'));
   const kv = $('dl', 'kv');
   for (const [k, v] of pairs) {
     if (v == null || v === '') continue;
     kv.append($('dt', '', k), $('dd', '', typeof v === 'object'
-      ? Object.entries(v).map(([a, c]) => a + ': ' + c).join(' · ') : String(v)));
+      ? Object.entries(v).map(([a, c]) => a + ': ' + trData(String(c))).join(' · ') : trData(String(v))));
   }
   for (const [k, url] of links || []) {
     if (typeof url !== 'string' || !/^https?:\/\//.test(url)) continue;
-    const dd = $('dd'), a = $('a', '', '打开链接 ↗');
+    const dd = $('dd'), a = $('a', '', t('open_link'));
     a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
     dd.append(a); kv.append($('dt', '', k), dd);
   }
@@ -751,49 +1128,52 @@ function fillDrawer(title, pairs, links) {
 }
 
 function openDrawer(b) {
+  lastDrawer = () => openDrawer(b);
   const boards = b.boards || (b.board ? [b.board] : []);
-  const boardLinks = boards.map(bid => ['看板 · ' + bid, (b.board_urls || {})[bid]]);
-  fillDrawer(b.name || 'bee', [
-    ['来源', srcLabel(b)], ['类型', b.kind], ['任务 ID', b.task_id], ['蜂名', b.source === 'swarm_status' ? b.role_label : ''],
-    ['客户端', b.client], ['后端状态', b.task_state], ['仓库', b.repo], ['提交', b.sha],
-    ['空闲秒数', b.idle_seconds], ['退出码', b.exit], ['状态', b.status], ['模式', b.mode],
-    ['类别', b.class], ['窗格', b.pane],
-    ['工作区', [b.workspace, b.workspace_label].filter(Boolean).join(' · ')],
-    ['标题', b.title], ['角色', b.role === 'coordinator' ? 'coordinator · 蜂后' : b.role],
-    ['模型', b.model], ['标签', b.labels],
-    ['看板', boards.join(' · ')],
-    ['块', b.block_key != null && b.block_key !== '' ? '#' + b.block_key : ''],
-    ['世代', b.generation], ['看板状态', b.board_state],
-    ['记录状态', b.session_status], ['蜂后签到', b.queen_reported_at], ['备注', b.note],
-    ['新鲜度', b.fresh ? 'fresh（活着）' : 'stale（旧读数/记录）'],
-    ['采样时间', b.observed_at]],
-    [['交付 PR', b.deliverable_url], ['看板评论', b.comment_url], ...boardLinks]);
+  const boardLinks = boards.map(bid => [t('drawer_board_prefix') + bid, (b.board_urls || {})[bid]]);
+  fillDrawer(trData(b.name) || 'bee', [
+    [t('kv_source'), srcLabel(b)], [t('kv_kind'), b.kind], [t('kv_task_id'), b.task_id],
+    [t('kv_bee_role'), b.source === 'swarm_status' ? trData(b.role_label) : ''],
+    [t('kv_client'), b.client], [t('kv_task_state'), b.task_state], [t('kv_repo'), b.repo], [t('kv_sha'), b.sha],
+    [t('kv_idle'), b.idle_seconds], [t('kv_exit'), b.exit], [t('kv_status'), trData(b.status)], [t('kv_mode'), b.mode],
+    [t('kv_class'), trData(b.class)], [t('kv_pane'), b.pane],
+    [t('kv_workspace'), [b.workspace, trData(b.workspace_label)].filter(Boolean).join(' · ')],
+    [t('kv_title'), trData(b.title)], [t('kv_role'), b.role === 'coordinator' ? t('role_queen') : b.role],
+    [t('kv_model'), b.model], [t('kv_labels'), b.labels],
+    [t('kv_board'), boards.join(' · ')],
+    [t('kv_block'), b.block_key != null && b.block_key !== '' ? '#' + b.block_key : ''],
+    [t('kv_gen'), b.generation], [t('kv_board_state'), b.board_state],
+    [t('kv_session_status'), b.session_status], [t('kv_queen_at'), b.queen_reported_at], [t('kv_note'), trData(b.note)],
+    [t('kv_fresh'), b.fresh ? t('fresh_yes') : t('fresh_no')],
+    [t('kv_observed'), b.observed_at]],
+    [[t('kv_pr'), b.deliverable_url], [t('kv_comment'), b.comment_url], ...boardLinks]);
 }
 
 function openBlockDrawer(board, blk) {
-  fillDrawer((board.board || 'board') + ' · 块 #' + (blk.key || '?'), [
-    ['看板', board.board], ['标题', blk.title || board.title], ['状态', blk.state],
-    ['世代', blk.generation], ['工蜂', blk.worker_label],
-    ['硬闸', blk.blocked_gate], ['阻塞原因', blk.blocked_reason],
-    ['更新', blk.updated_at]],
-    [['看板链接', board.url], ['评论', blk.comment_url], ['交付 PR', blk.deliverable_url]]);
+  lastDrawer = () => openBlockDrawer(board, blk);
+  fillDrawer((board.board || 'board') + t('drawer_block_prefix') + (blk.key || '?'), [
+    [t('kv_board'), board.board], [t('kv_title'), trData(blk.title || board.title)], [t('kv_status'), blk.state],
+    [t('kv_gen'), blk.generation], [t('kv_worker'), blk.worker_label],
+    [t('kv_gate'), blk.blocked_gate], [t('kv_blocked_reason'), trData(blk.blocked_reason)],
+    [t('kv_updated'), blk.updated_at]],
+    [[t('kv_board_link'), board.url], [t('kv_blk_comment'), blk.comment_url], [t('kv_pr'), blk.deliverable_url]]);
 }
-function closeDrawer() { document.getElementById('bee-drawer').hidden = true; }
+function closeDrawer() { lastDrawer = null; document.getElementById('bee-drawer').hidden = true; }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
 
 function sectionBlock(sec) {
   const box = $('div');
-  box.append($('h4', 'sec-h', sec.heading || ''));
-  const t = $('table', 'sec-tbl'), tr = $('tr');
-  for (const c of sec.columns || []) tr.append($('th', '', String(c)));
-  t.append(tr);
+  box.append($('h4', 'sec-h', trData(sec.heading || '')));
+  const t0 = $('table', 'sec-tbl'), tr = $('tr');
+  for (const c of sec.columns || []) tr.append($('th', '', trData(String(c))));
+  t0.append(tr);
   for (const r of sec.rows || []) {
     const row = $('tr');
-    for (const c of r) row.append($('td', '', c == null ? '' : String(c)));
-    t.append(row);
+    for (const c of r) row.append($('td', '', c == null ? '' : trData(String(c))));
+    t0.append(row);
   }
-  box.append(t);
-  if (sec.note) box.append($('div', 'fuel-note', sec.note));
+  box.append(t0);
+  if (sec.note) box.append($('div', 'fuel-note', trData(sec.note)));
   return box;
 }
 
@@ -804,7 +1184,7 @@ async function expandPlugin(pid) {
   try {
     const r = await fetch('/api/hive/plugin/' + encodeURIComponent(pid), { headers: { 'X-Wizard-Token': TOKEN } });
     const d = await r.json();
-    if (!r.ok) throw new Error(d.error || '读取失败');
+    if (!r.ok) throw new Error(d.error || t('plug_err'));
     pluginDetails.set(pid, { state: 'ok', panel: d });
   } catch (e) {
     pluginDetails.set(pid, { state: 'error', error: String(e.message || e) });
@@ -819,30 +1199,30 @@ function collapsePlugin(pid) {
 function renderSecondary(d) {
   const body = document.getElementById('secondary-body'), parts = [];
   const cfg = d.config || {};
-  if (cfg.status === 'collecting') parts.push($('div', 'fuel-note', 'collecting…'));
-  else if (!(cfg.sections || []).length) parts.push($('div', 'fuel-note', cfg.reason || 'swarm-config 未接入'));
+  if (cfg.status === 'collecting') parts.push($('div', 'fuel-note', t('collecting')));
+  else if (!(cfg.sections || []).length) parts.push($('div', 'fuel-note', cfg.reason ? trData(cfg.reason) : t('cfg_off')));
   for (const sec of cfg.sections || []) parts.push(sectionBlock(sec));
   for (const p of d.plugins || []) {
     const card = $('div', 'plug'), head = $('div', 'plug-head');
-    head.append($('span', '', [p.title, p.status, shortTime(p.observed_at),
-      (p.section_count == null ? '?' : p.section_count) + ' 节'].filter(Boolean).join(' · ')));
+    head.append($('span', '', [trData(p.title), p.status, shortTime(p.observed_at),
+      t('plug_sections', p.section_count == null ? '?' : p.section_count)].filter(Boolean).join(' · ')));
     const det = pluginDetails.get(p.id);
     if (REMOTE_READONLY) { /* plugin expansion is disabled remotely */ }
-    else if (d.mode === 'demo') head.append($('span', 'fuel-note', '演示中不可展开'));
-    else if (det && det.state === 'ok') head.append(btn('收起', () => collapsePlugin(p.id), 'soft'));
+    else if (d.mode === 'demo') head.append($('span', 'fuel-note', t('plug_demo_locked')));
+    else if (det && det.state === 'ok') head.append(btn(t('plug_collapse'), () => collapsePlugin(p.id), 'soft'));
     else {
-      const b = btn(det && det.state === 'loading' ? '读取中…' : '展开详情',
+      const b = btn(det && det.state === 'loading' ? t('plug_loading') : t('plug_expand'),
         () => expandPlugin(p.id), 'soft');
       b.disabled = !!det && det.state === 'loading';
       head.append(b);
     }
     card.append(head);
     if (det) {
-      if (det.state === 'loading') card.append($('div', 'fuel-note', '读取中…'));
-      else if (det.state === 'error') card.append($('div', 'fuel-note', det.error || '读取失败'));
+      if (det.state === 'loading') card.append($('div', 'fuel-note', t('plug_loading')));
+      else if (det.state === 'error') card.append($('div', 'fuel-note', det.error ? trData(det.error) : t('plug_err')));
       else {
         for (const sec of det.panel.sections || []) card.append(sectionBlock(sec));
-        if (det.panel.reason) card.append($('div', 'fuel-note', det.panel.reason));
+        if (det.panel.reason) card.append($('div', 'fuel-note', trData(det.panel.reason)));
       }
     }
     parts.push(card);
@@ -852,40 +1232,43 @@ function renderSecondary(d) {
 
 async function refresh() {
   if (DEMO) {                             // snapshot: no backend to check, run or stop
-    summary.textContent = 'Demo snapshot — no live backend';
+    summaryState = 'demo';
+    summary.textContent = t('demo_no_backend');
     for (const b of [recheck, document.getElementById('stop-btn')]) {
-      b.disabled = true; b.title = 'Demo snapshot — no live backend';
+      b.disabled = true; b.title = t('demo_no_backend');
     }
     const pill = document.getElementById('console-pill');
-    pill.textContent = 'DEMO'; pill.className = 'pill demo';
+    pill.textContent = t('pill_demo'); pill.className = 'pill demo';
     if (!booted) { booted = true; view('swarm'); }
     return;
   }
-  recheck.disabled = true; summary.textContent = 'Checking…';
+  recheck.disabled = true; summaryState = 'checking'; summary.textContent = t('summary_checking');
   try {
     const r = await fetch('/api/status', { headers: { 'X-Wizard-Token': TOKEN } }), d = await r.json();
     if (!r.ok) throw new Error(d.error);
     const profile = d.profile || {}, badge = document.getElementById('profile-badge');
     badge.textContent = profile.label || '';
-    badge.title = [profile.owner && 'Updates: ' + profile.owner, profile.steps].filter(Boolean).join(' · ');
+    badge.title = [profile.owner && t('profile_updates') + profile.owner, profile.steps].filter(Boolean).join(' · ');
     badge.hidden = !profile.label;
     render(last = d.steps || []);
     // First load lands straight in the hive when every check is already green; an
     // unfinished checklist stays up so reopening resumes exactly where setup stopped.
     if (!booted) { booted = true; if (d.ready) view('swarm'); }
-  } catch (e) { summary.textContent = 'Error'; main.replaceChildren($('p', 'lead', String(e.message || e))); }
+  } catch (e) { summaryState = 'error'; summary.textContent = t('summary_error'); main.replaceChildren($('p', 'lead', String(e.message || e))); }
   recheck.disabled = false;
 }
 
 function render(steps) {
   const ok = steps.filter(s => s.ok).length;
   bar.style.width = (steps.length ? 100 * ok / steps.length : 0) + '%';
-  summary.textContent = `${ok} / ${steps.length} ready`;
+  summaryState = 'ready';
+  summary.textContent = t('summary_ready', ok, steps.length);
   done.hidden = ok !== steps.length;
   const groups = new Map();
   for (const s of steps) {
-    if (!groups.has(s.group)) groups.set(s.group, $('div', 'card'));
-    groups.get(s.group).append(row(s));
+    const gname = trStep(s.group);
+    if (!groups.has(gname)) groups.set(gname, $('div', 'card'));
+    groups.get(gname).append(row(s));
   }
   main.replaceChildren(...[...groups].flatMap(([name, card]) => [$('h2', '', name), card]));
 }
@@ -893,26 +1276,26 @@ function render(steps) {
 function row(s) {
   const r = $('div', 'step ' + (s.ok ? 'ok' : 'bad')), head = $('div', 'head'), txt = $('div', 'txt');
   const act = $('div', 'act');
-  txt.append($('div', 'title', s.title), $('div', 'detail', s.detail)); txt.lastChild.title = s.detail;
+  txt.append($('div', 'title', trStep(s.title)), $('div', 'detail', s.detail)); txt.lastChild.title = s.detail;
   if (s.has_run && !REMOTE_READONLY) {
-    const b = btn(busy === s.id ? 'Running…' : s.ok ? 'Run again' : 'Run', () => run(s.id), s.ok ? 'soft' : '');
+    const b = btn(busy === s.id ? t('btn_running') : s.ok ? t('btn_run_again') : t('btn_run'), () => run(s.id), s.ok ? 'soft' : '');
     b.disabled = busy !== null || DEMO !== null;
-    if (DEMO) b.title = 'Demo snapshot — no live backend';
+    if (DEMO) b.title = t('demo_no_backend');
     act.append(b);
   } else if (s.manual && s.ok && !REMOTE_READONLY) {
-    act.append(btn(showCmd[s.id] ? 'Hide cmd' : 'Command', () => { showCmd[s.id] = !showCmd[s.id]; render(last); }, 'soft'));
+    act.append(btn(showCmd[s.id] ? t('btn_hide_cmd') : t('btn_cmd'), () => { showCmd[s.id] = !showCmd[s.id]; render(last); }, 'soft'));
   }
   head.append($('span', 'badge', s.ok ? '✓' : '!'), txt, act);
   r.append(head);
   if (s.manual && (!s.ok || showCmd[s.id])) {
-    const cmd = $('div', 'cmd'), copyBtn = btn('Copy', () => copy(s.manual, copyBtn), 'soft');
-    cmd.append($('code', '', s.manual), copyBtn, btn('Re-check', refresh, 'soft'));
+    const cmd = $('div', 'cmd'), copyBtn = btn(t('btn_copy'), () => copy(s.manual, copyBtn), 'soft');
+    cmd.append($('code', '', s.manual), copyBtn, btn(t('btn_recheck'), refresh, 'soft'));
     r.append(cmd);
   }
   if (s.id in logs) {
     const d = $('details'), pre = $('pre', '', logs[s.id]);
     d.open = !shut[s.id]; d.ontoggle = () => { shut[s.id] = !d.open; }; pre.id = 'log-' + s.id;
-    d.append($('summary', '', busy === s.id ? 'Live output' : 'Output of the last run'), pre);
+    d.append($('summary', '', busy === s.id ? t('log_live') : t('log_last')), pre);
     r.append(d);
     requestAnimationFrame(() => { pre.scrollTop = pre.scrollHeight; });
   }
@@ -949,9 +1332,9 @@ async function run(id) {
 
 async function copy(text, b) {
   try { await navigator.clipboard.writeText(text); }
-  catch { const t = $('textarea'); t.value = text; document.body.append(t); t.select();
-    document.execCommand('copy'); t.remove(); }
-  b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500);
+  catch { const t0 = $('textarea'); t0.value = text; document.body.append(t0); t0.select();
+    document.execCommand('copy'); t0.remove(); }
+  b.textContent = t('btn_copied'); setTimeout(() => { b.textContent = t('btn_copy'); }, 1500);
 }
 
 // ----- console stop (top-right, two-step) ------------------------------------
@@ -959,7 +1342,7 @@ let stopArmed = null;
 function resetStop() {
   clearTimeout(stopArmed); stopArmed = null;
   const b = document.getElementById('stop-btn');
-  b.textContent = 'Stop console'; b.classList.remove('confirm');
+  b.textContent = t('stop_btn'); if (b.classList) b.classList.remove('confirm');
 }
 function stopNote(cls, text) {
   const n = document.getElementById('stop-note');
@@ -967,40 +1350,47 @@ function stopNote(cls, text) {
 }
 function consoleStopped() {
   stopHive();
+  consoleState = 'stopped';
   const p = document.getElementById('console-pill');
-  p.textContent = 'STOPPED'; p.className = 'pill live-paused';
-  for (const b of document.querySelectorAll('button')) b.disabled = true;
-  document.getElementById('stop-btn').textContent = 'Stopped';
-  stopNote('dock-calm', 'musehive stopped safely. You can close this tab. None of your agents were touched.');
+  p.textContent = t('pill_stopped'); p.className = 'pill live-paused';
+  if (document.querySelectorAll) {
+    for (const b of document.querySelectorAll('button')) {
+      if (b.id === 'lang-en' || b.id === 'lang-zh') continue;
+      b.disabled = true;
+    }
+  }
+  document.getElementById('stop-btn').textContent = t('stop_stopped');
+  stopNote('dock-calm', t('stop_done_note'));
 }
 async function stopConsole() {
   const b = document.getElementById('stop-btn');
   if (!stopArmed) {
-    b.textContent = 'Confirm stop?'; b.classList.add('confirm');
+    b.textContent = t('stop_confirm'); if (b.classList) b.classList.add('confirm');
     stopArmed = setTimeout(resetStop, 5000);   // arm for 5s, then fall back to the calm label
     return;
   }
-  resetStop(); b.disabled = true; b.textContent = 'Stopping…';
+  resetStop(); consoleState = 'stopping'; b.disabled = true; b.textContent = t('stop_stopping');
   try {
     const r = await fetch('/api/shutdown', { method: 'POST', headers: { 'X-Wizard-Token': TOKEN } });
     if (r.status === 409) {
       const d = await r.json().catch(() => ({}));
-      b.disabled = false; b.textContent = 'Stop console';
-      stopNote('dock-alert', d.error || 'a setup step is still running');
+      consoleState = 'local'; b.disabled = false; b.textContent = t('stop_btn');
+      stopNote('dock-alert', d.error || t('stop_busy'));
       return;
     }
     if (!r.ok) throw new Error('stop failed (' + r.status + ')');
     consoleStopped();
   } catch (e) {
-    b.disabled = false; b.textContent = 'Stop console';
-    stopNote('dock-alert', 'Could not stop the console: ' + (e.message || e));
+    consoleState = 'local'; b.disabled = false; b.textContent = t('stop_btn');
+    stopNote('dock-alert', t('stop_err_prefix') + (e.message || e));
   }
 }
 
+applyStaticLang();
 refresh();
 if (REMOTE_READONLY) {
   document.getElementById('stop-btn').hidden = true;
-  const badge = $('span', 'pill', '远程只读 · Read-only'); badge.id = 'remote-badge';
+  const badge = $('span', 'pill', t('pill_remote')); badge.id = 'remote-badge';
   document.getElementById('console-pill').replaceWith(badge);
   booted = true; view('swarm');
 }

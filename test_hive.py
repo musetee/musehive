@@ -952,13 +952,17 @@ const api = new Function(src + `; return {
   renderDock, calmDockText, renderSecondary, expandPlugin, collapsePlugin,
   pluginDetails, setPayload: v => { lastPayload = v; }, pollHive, hive,
   renderBoards, renderHive, renderChambers,
+  setLang, getLang, trData, openDrawer, openBlockDrawer, closeDrawer,
   dock: () => document.getElementById('needs-dock'),
   boardStrip: () => document.getElementById('board-strip'),
   chambers: () => document.getElementById('chambers'),
   secondary: () => document.getElementById('secondary-body'),
   pill: () => document.getElementById('live-pill'),
+  drawer: () => document.getElementById('bee-drawer'),
 };`)();
 const calm = { needs_you: [], coverage: { boards: { connected: false } } };
+assert.strictEqual(api.getLang(), 'en', 'default language must be English');
+api.setLang('zh');
 api.renderDock({ ...calm, coverage: { ...calm.coverage, panes: { connected: true } },
                  sources: { fleet: { status: 'ok' } } });
 assert.match(api.dock().textContent, /无阻塞/);
@@ -1183,6 +1187,49 @@ console.log('chamber checks passed');
   assert.strictEqual(api.hive.etag, '"e2"');
   assert.strictEqual(api.pill().textContent, 'LIVE · 3s');
   console.log('polling checks passed');
+  // i18n checks: EN default has zero CJK across the full demo cockpit + all drawers,
+  // switching EN <-> ZH updates chambers & open drawer in place, and prototype keys never leak.
+  api.setLang('en');
+  assert.strictEqual(api.trData('toString'), 'toString');
+  assert.strictEqual(api.trData('__proto__'), '__proto__');
+  assert.strictEqual(api.trData('constructor'), 'constructor');
+  const demoHtml = fs.readFileSync(process.argv[3], 'utf8');
+  const demoMatch = demoHtml.match(/const DEMO_JSON = (\{.*?\});<\/script>/s);
+  assert.ok(demoMatch, 'docs/demo/index.html must embed DEMO_JSON');
+  const demo = JSON.parse(demoMatch[1]);
+  api.setPayload(demo);
+  api.renderHive(demo);
+  const cjk = /[\u4e00-\u9fff]/;
+  const checkIds = ['needs-dock', 'pulse-body', 'fuel-body', 'model-pool-body',
+    'board-strip', 'chambers', 'secondary-body', 'coverage-note', 'hive-mode',
+    'breadcrumb', 'page-title', 'page-lead', 'footer-note', 'hive-h2-txt'];
+  for (const id of checkIds) {
+    const txt = (ids[id] && ids[id].textContent) || '';
+    assert.ok(!cjk.test(txt), `EN demo leaked CJK in #${id}: ${txt}`);
+  }
+  assert.match(api.dock().textContent, /bees need you/);
+  assert.match(api.chambers().textContent, /Working/);
+  assert.match(api.boardStrip().textContent, /Boards/);
+  for (const b of demo.bees || []) {
+    api.openDrawer(b);
+    assert.ok(!cjk.test(api.drawer().textContent),
+      `EN bee drawer leaked CJK for ${b.id}: ${api.drawer().textContent}`);
+  }
+  for (const brd of demo.boards || []) {
+    for (const blk of brd.blocks || []) {
+      api.openBlockDrawer(brd, blk);
+      assert.ok(!cjk.test(api.drawer().textContent),
+        `EN block drawer leaked CJK for ${blk.key}: ${api.drawer().textContent}`);
+    }
+  }
+  api.setLang('zh');
+  assert.match(api.dock().textContent, /只蜜蜂等你/);
+  assert.match(api.chambers().textContent, /工作中/);
+  assert.match(api.drawer().textContent, /✕ 关闭/);
+  api.setLang('en');
+  assert.ok(!cjk.test(api.drawer().textContent), 'switching back to EN clears open drawer CJK');
+  api.closeDrawer();
+  console.log('i18n checks passed');
 })().catch(e => { console.error(e); process.exit(1); });
 """
 
@@ -1193,7 +1240,8 @@ class HiveUiTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             harness = Path(td) / "harness.js"
             harness.write_text(HIVE_UI_HARNESS)
-            out = subprocess.run(["node", str(harness), str(REPO / "index.html")],
+            out = subprocess.run(["node", str(harness), str(REPO / "index.html"),
+                                  str(REPO / "docs" / "demo" / "index.html")],
                                  capture_output=True, text=True, timeout=30)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn(check, out.stdout)
@@ -1212,6 +1260,9 @@ class HiveUiTest(unittest.TestCase):
 
     def test_poll_guards_and_collecting_indicator(self):
         self.run_ui("polling checks passed")
+
+    def test_i18n_en_default_and_demo_zero_cjk(self):
+        self.run_ui("i18n checks passed")
 
 
 if __name__ == "__main__":

@@ -696,6 +696,12 @@ const card = { id: 'todo-k1', source: 'todo', board: 'acme/queue#1', block_key: 
                url: 'https://example.invalid/i/1', observed_at: 't' };
 const frame = { coverage: { panes: { connected: true } },
                 sources: { fleet: { status: 'ok' } } };
+assert.strictEqual(api.getLang(), 'en');
+api.renderDock({ needs_you: [card], ...frame });
+assert.match(api.dock().className, /dock-alert/);
+assert.match(api.dock().textContent, /To-do/);
+assert.match(api.dock().textContent, /Open GitHub ↗/);
+api.setLang('zh');
 api.renderDock({ needs_you: [card], ...frame });
 assert.match(api.dock().className, /dock-alert/);
 assert.match(api.dock().textContent, /待办/);
