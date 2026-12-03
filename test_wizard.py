@@ -960,7 +960,7 @@ class DemoSnapshotTest(unittest.TestCase):
 
     def test_validator_rejects_tampered_snapshots(self):
         text = (REPO / "docs" / "demo" / "index.html").read_text(encoding="utf-8")
-        tampered = [text.replace('"mode":"demo","needs_you"', '"mode":"live","needs_you"'),
+        tampered = [text.replace('"mode":"demo"', '"mode":"live"'),
                     text.replace('{"bees"', '{"sneak":1,"bees"', 1),
                     text.replace("</html>", "musetee" + "/other-repo</html>"),
                     text.split("const DEMO_JSON = ", 1)[0]]

@@ -22,6 +22,7 @@ INDEX, OUT = REPO / "index.html", REPO / "docs" / "demo" / "index.html"
 URL_RE = re.compile(r"http://127\.0\.0\.1:\d+/\?token=\S+")
 TITLE = "<title>musehive · Local swarm console</title>"
 DEMO_TITLE = "<title>musehive · Demo cockpit</title>"
+PULSE_TAG = '<script defer src="https://pulse.musetee.org/t.js" data-site="musehive-demo"></script>'
 
 # The patterns cover classes of leak - sibling repositories of the public
 # account, personal path shapes, the private companion checkouts - so this
@@ -40,7 +41,7 @@ PRIVATE_PATTERNS = (
 # Everything /api/hive's payload may carry - anything else in DEMO_JSON is suspect.
 DEMO_KEYS = {"version", "etag", "mode", "observed_at", "collecting", "needs_you",
              "bees", "gate", "quota", "config", "plugins", "coverage", "sources",
-             "boards"}
+             "boards", "model_pool", "task_status"}
 DEMO_JSON_RE = re.compile(r"const DEMO_JSON = (\{.*?\});</script>", re.S)
 
 
@@ -141,6 +142,9 @@ def build(payload):
                       separators=(",", ":")).replace("</", "<\\/")
     page = html.replace(TITLE, DEMO_TITLE, 1).replace(
         "<script>", f"<script>const DEMO_JSON = {blob};</script>\n<script>", 1)
+    if "</body>" not in page:
+        raise SystemExit("index.html missing </body> anchor for analytics tag")
+    page = page.replace("</body>", f"{PULSE_TAG}\n</body>", 1)
     validate_demo_html(page)
     return page
 
