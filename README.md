@@ -13,10 +13,12 @@
 
 <p align="center">
   <a href="https://musetee.org/musehive/demo/"><img src="https://img.shields.io/badge/%F0%9F%90%9D_LIVE_DEMO-watch_the_bees_fly%2C_no_install_needed-e05d44?style=for-the-badge" alt="Live demo: watch the bees fly, no install needed"></a>
+  <a href="https://youtu.be/dJH0DyvIX4U"><img src="https://img.shields.io/badge/%E2%96%B6_DEMO_VIDEO-77s_walkthrough_on_YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch the 77-second demo video on YouTube"></a>
 </p>
 
 <p align="center">
   <a href="https://musetee.org/musehive/demo/"><b>▶ Live demo</b></a> ·
+  <a href="https://youtu.be/dJH0DyvIX4U"><b>🎬 Demo video</b></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#inside-the-live-hive-cockpit">The cockpit</a> ·
   <a href="#setup-profiles">Profiles</a> ·
