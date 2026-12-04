@@ -179,9 +179,14 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
 @media (max-width:1100px) { .roster { grid-template-columns:repeat(2,minmax(0,1fr)); } .bees { grid-template-columns:repeat(2,minmax(0,1fr)); } .board-grid { grid-template-columns:1fr; } .telemetry { grid-template-columns:1fr; } .wrap { padding:30px 28px; } .topline { padding:0 28px; } }
 @media (max-width:760px) { .shell { display:block; } .sidebar { padding:16px 20px; gap:20px; border-right:0; border-bottom:1px solid var(--line); }
   .sidebar .label, .sidebar-foot { display:none; } nav { display:flex; } nav button { flex:1; text-align:center; padding:10px; } .topline { min-height:48px; padding:8px 20px; font-size:10px; flex-wrap:wrap; }
+  .top-actions { min-width:0; justify-content:flex-start; } .top-actions .pill { white-space:nowrap; }
   .wrap { padding:26px 20px; } .hero { margin-bottom:24px; min-height:120px; } h1 { font-size:30px; letter-spacing:-1px; } .lead { font-size:12px; }
   .hero-art { display:none; } .row { flex-wrap:wrap; gap:14px; } .track { min-width:70px; } .top { padding:16px; } .progress-copy small { display:none; }
   .roster { grid-template-columns:1fr; } .bees { grid-template-columns:1fr; } .metrics { margin-bottom:24px; } .metric { padding:16px; } .metric b { font-size:24px; }
+  .ny { grid-template-columns:minmax(0,1fr); }
+  .ny-card { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; overflow-wrap:anywhere; }
+  .ny-card > :first-child { justify-self:start; white-space:normal; }
+  .ny-card > div { grid-column:1 / -1; grid-row:2; }
   .ny-meta { white-space:normal; } .fuel-row { grid-template-columns:70px 1fr; } .drawer { width:min(340px,96vw); }
   .head { flex-wrap:wrap; } .act { margin-left:36px; } .txt { flex-basis:calc(100% - 40px); } .cmd { flex-wrap:wrap; } .cmd code { flex-basis:100%; }
   .member-top { min-height:108px; } footer { font-size:9px; } }
@@ -752,19 +757,78 @@ function calmDockText(d) {
   return p + ' · ' + b;
 }
 
+const sectionSig = {};
+function sectionChanged(name, sig) {
+  if (sectionSig[name] === sig) return false;
+  sectionSig[name] = sig;
+  return true;
+}
+function isInside(root, node) {
+  for (let n = node; n; n = n.parentNode || n.parent) if (n === root) return true;
+  return false;
+}
+function focusKeyOf(node) {
+  if (!node) return null;
+  return (node.getAttribute ? node.getAttribute('data-focus-key') : (node.attrs && node.attrs['data-focus-key'])) || null;
+}
+function findFocusKey(root, key) {
+  if (root.querySelectorAll) {
+    for (const el of root.querySelectorAll('[data-focus-key]'))
+      if (el.getAttribute('data-focus-key') === key) return el;
+    return null;
+  }
+  const stack = [...(root.children || [])];
+  while (stack.length) {
+    const n = stack.shift();
+    if (!n || typeof n !== 'object') continue;
+    if (focusKeyOf(n) === key) return n;
+    if (n.children) stack.push(...n.children);
+  }
+  return null;
+}
+function setFocusKey(seen, el, base) {
+  const n = seen.get(base) || 0;
+  seen.set(base, n + 1);
+  el.setAttribute('data-focus-key', n ? base + '#' + n : base);
+}
+function withFocus(root, fn) {
+  const act = document.activeElement;
+  const key = act && isInside(root, act) ? focusKeyOf(act) : null;
+  fn();
+  restoreFocus(root, key);
+}
+function restoreFocus(root, key, preventScroll = true) {
+  if (!key) return false;
+  const next = findFocusKey(root, key);
+  if (next && typeof next.focus === 'function' && !next.disabled) {
+    try { next.focus({ preventScroll }); } catch { next.focus(); }
+    return true;
+  }
+  return false;
+}
+
 function renderDock(d) {
   const dock = document.getElementById('needs-dock'), items = d.needs_you || [];
   if (!items.length) {
+    const text = calmDockText(d);
+    if (!sectionChanged('dock', JSON.stringify({ lang: LANG, calm: text }))) return;
     dock.className = 'dock dock-calm';
-    dock.textContent = calmDockText(d);
+    dock.textContent = text;
     return;
   }
+  const sig = JSON.stringify({
+    lang: LANG,
+    mode: d.mode || '',
+    items: items.map((n, i) => [n.id, n.source, n.reason, n.board, n.block_key, n.title,
+      n.pane, n.workspace_label, n.workspace, n.gate, n.url, shortTime(n.observed_at), i]),
+  });
+  if (!sectionChanged('dock', sig)) return;
   dock.className = 'dock dock-alert';
   const head = $('div', 'dock-head');
   head.append($('span', 'breathe'), document.createTextNode(t('dock_alert', items.length)),
     $('span', 'pill', d.mode === 'demo' ? t('tag_demo') : t('tag_local')));
-  const list = $('div', 'ny');
-  for (const n of items) {
+  const list = $('div', 'ny'), seen = new Map();
+  items.forEach((n, i) => {
     const card = $('div', 'ny-card'), body = $('div');
     body.style.flex = '1'; body.style.minWidth = '0';
     body.append($('div', 'ny-why', n.reason ? trData(n.reason) : t('need_fallback')));
@@ -778,19 +842,22 @@ function renderDock(d) {
       ? $('span', 'ny-gate', t('gate_board', n.gate))
       : isTodo ? $('span', 'ny-gate', t('tag_todo'))   // optional scripts/boss_todo.py queue
       : $('span', 'bee-src', mpOwn(SRC_L[LANG], n.source) || n.source || '?');
+    const fk = 'ny:' + (n.id != null ? String(n.id) : [n.source, n.board, n.block_key, n.pane, i].join('|'));
     // Only a real http(s) link is ever rendered — anything else keeps Copy.
     if ((isBoard || isTodo) && typeof n.url === 'string' && /^https?:\/\//.test(n.url)) {
       const a = $('a', 'ny-link', t('open_github'));
       a.href = n.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      setFocusKey(seen, a, fk);
       card.append(pill, body, a);
     } else {
       const cp = btn(t('btn_copy'), () => copy([trData(n.reason), n.pane, n.board,
         trData(n.workspace_label || n.workspace), trData(n.title)].filter(Boolean).join(' · '), cp), 'soft');
+      setFocusKey(seen, cp, fk);
       card.append(pill, body, cp);
     }
     list.append(card);
-  }
-  dock.replaceChildren(head, list);
+  });
+  withFocus(dock, () => dock.replaceChildren(head, list));
 }
 
 function gauge(label, pct, val, cls) {
@@ -879,11 +946,11 @@ function mpState(p, quota, floors) {
   return ['ok', r5 == null ? t('mp_only7d', low) : r7 == null ? t('mp_only5h', low) : t('mp_ready', low), tip];
 }
 
-function mpChip(p, quota, floors) {
+function mpChip(p, quota, floors, seen) {
   const link = mpHref(p.url);
   const chip = $('div', 'mp-chip' + (p.enabled ? '' : ' off'));
   const open = $(link ? 'a' : 'span', 'mp-open'), ico = $('span', 'mp-ico');
-  if (link) { open.href = p.url; open.target = '_blank'; open.rel = 'noopener noreferrer'; open.title = t('mp_open_title'); }
+  if (link) { open.href = p.url; open.target = '_blank'; open.rel = 'noopener noreferrer'; open.title = t('mp_open_title'); setFocusKey(seen, open, 'mp:' + (p.id != null ? String(p.id) : p.label || '')); }
   ico.innerHTML = '<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="'
     + (mpOwn(MP_ICON, p.vendor + '/' + p.family) || mpOwn(MP_ICON, p.vendor) || MP_ICON.other) + '"/></svg>';
   ico.style.color = mpOwn(VC, p.vendor) || mpOwn(VC, p.family) || FALLBACK[0];
@@ -899,16 +966,32 @@ function mpChip(p, quota, floors) {
 function renderModelPool(d) {
   const card = document.getElementById('model-pool'), body = document.getElementById('model-pool-body');
   const mp = d.model_pool || {}, parts = [], floors = mp.floors || {};
-  card.hidden = mp.status !== 'ok' && mp.status !== 'error';      // module removed or not read yet
+  const hidden = mp.status !== 'ok' && mp.status !== 'error';      // module removed or not read yet
+  const groups = mp.status === 'ok'
+    ? [[t('mp_active'), mp.active], [t('mp_unused'), mp.unused]].map(([title, raw]) => {
+        const list = mpList(raw).filter(p => p && typeof p === 'object');
+        return [title, list, list.map(p => [p.id, p.label, p.vendor, p.family, p.model, p.enabled,
+          mpHref(p.url) ? p.url : '', mpList(p.roles),
+          p.enabled ? mpState(p, d.quota, floors) : ['off', t('mp_disabled'), t('mp_disabled_tip')]])];
+      })
+    : [];
+  const sig = JSON.stringify({
+    lang: LANG, hidden, status: mp.status || '', reason: mp.reason || '',
+    source: mpOwn(MP_SOURCE_L[LANG], mp.source) || '?',
+    r5h: floors.r5h ?? null, r7d: floors.r7d ?? null, groups: groups.map(([title, , s]) => [title, s]),
+  });
+  if (!sectionChanged('modelPool', sig)) return;
+  card.hidden = hidden;
   if (mp.status === 'error') parts.push($('div', 'board-err', t('mp_err') + (mp.reason ? ' · ' + trData(mp.reason) : '')));
-  if (mp.status === 'ok') for (const [title, raw] of [[t('mp_active'), mp.active], [t('mp_unused'), mp.unused]]) {
-    const list = mpList(raw).filter(p => p && typeof p === 'object'), grid = $('div', 'mp-grid');
-    grid.append(...list.map(p => mpChip(p, d.quota, floors)));
+  const seen = new Map();
+  for (const [title, list] of groups) {
+    const grid = $('div', 'mp-grid');
+    grid.append(...list.map(p => mpChip(p, d.quota, floors, seen)));
     parts.push($('div', 'mp-group', title + ' · ' + list.length), list.length ? grid : $('div', 'fuel-note', t('mp_empty')));
   }
   parts.push($('div', 'fuel-meta', [t('mp_meta_src', mpOwn(MP_SOURCE_L[LANG], mp.source) || '?'), ...(mp.status !== 'ok' ? [] : [floors.r5h != null && floors.r7d != null
     && t('mp_meta_floor', floors.r5h, floors.r7d), t('mp_meta_hint')])].filter(Boolean).join(' · ')));
-  body.replaceChildren(...parts);
+  withFocus(body, () => body.replaceChildren(...parts));
 }
 
 const chamberEls = new Map();   // zone -> {sec, h3, grid, cnt, more}; sections stay mounted
@@ -960,7 +1043,7 @@ function beeCard(b, zone) {
   const card = $('article'), top = $('div', 'member-top'), info = $('div', 'member-info');
   card.setAttribute('role', 'button');
   card.tabIndex = 0;
-  card.setAttribute('data-bee', b.id || '');
+  card.setAttribute('data-focus-key', 'bee:' + (b.id || ''));
   card._p = { name: $('h3'), badges: $('div'), status: $('div', 'bee-status'),
               model: $('span', 'model'), state: $('span', 'state') };
   info.append(card._p.name, card._p.badges, card._p.status);
@@ -1072,22 +1155,24 @@ const BSTATE = {
   released: ['○', 'st-ready'], void: ['✕', 'st-void'],
 };
 
-function blockPill(board, blk) {
+function blockPill(board, blk, seen) {
   const st = BSTATE[blk.state] || ['?', 'st-ready'];
   const p = $('button', 'bpill ' + st[1], st[0] + ' s' + (blk.key || '?'));
+  setFocusKey(seen, p, 'bpill:' + (board.board || '') + ':' + (blk.key != null ? String(blk.key) : ''));
   p.title = [trData(blk.title), blk.state, blk.generation != null ? 'g' + blk.generation : '',
     blk.worker_label, trData(blk.blocked_reason)].filter(Boolean).join(' · ');
   p.onclick = () => openBlockDrawer(board, blk, p);
   return p;
 }
 
-function boardCard(b) {
+function boardCard(b, seen) {
   const card = $('div', 'board-card'), head = $('div', 'board-head');
   const titleText = trData(b.title) || b.board;
   // Board titles link out only when the url is a real http(s) one.
   if (typeof b.url === 'string' && /^https?:\/\//.test(b.url)) {
     const a = $('a', 'board-title', titleText);
     a.href = b.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    setFocusKey(seen, a, 'board:' + (b.board || ''));
     head.append(a);
   } else {
     head.append($('span', 'board-title', titleText));
@@ -1100,7 +1185,7 @@ function boardCard(b) {
     return card;
   }
   const pills = $('div', 'board-pills');
-  for (const blk of b.blocks || []) pills.append(blockPill(b, blk));
+  for (const blk of b.blocks || []) pills.append(blockPill(b, blk, seen));
   if (!(b.blocks || []).length) pills.append($('span', 'board-sub', t('board_empty')));
   card.append(pills);
   return card;
@@ -1108,16 +1193,18 @@ function boardCard(b) {
 
 function renderBoards(d) {
   const host = document.getElementById('board-strip'), boards = d.boards || [];
+  if (!sectionChanged('boards', JSON.stringify([LANG, boards]))) return;
   if (!boards.length) return host.replaceChildren();
   const sec = $('section', 'chamber'), head = $('div', 'chamber-head'), grid = $('div', 'board-grid');
+  const seen = new Map();
   head.append($('h3', '', t('boards_title')), $('span', 'cnt', String(boards.length)));
-  for (const b of boards) grid.append(boardCard(b));
+  for (const b of boards) grid.append(boardCard(b, seen));
   sec.append(head, grid);
-  host.replaceChildren(sec);
+  withFocus(host, () => host.replaceChildren(sec));
 }
 
 const drawer = document.getElementById('bee-drawer');
-let drawerOpener = null;
+let drawerOpenerKey = null;
 
 function fillDrawer(title, pairs, links, opener) {
   const head = $('div', 'drawer-x'), heading = $('h3', '', title);
@@ -1138,7 +1225,7 @@ function fillDrawer(title, pairs, links, opener) {
     a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
     dd.append(a); kv.append($('dt', '', k), dd);
   }
-  drawerOpener = opener;
+  drawerOpenerKey = focusKeyOf(opener);
   drawer.replaceChildren(head, kv);
   if (drawer.open) close.focus();
   else drawer.showModal();
@@ -1179,12 +1266,10 @@ function closeDrawer() {
   if (!drawer.open) return;
   drawer.close();
   lastDrawer = null;
-  if (drawerOpener && currentView === 'swarm') {
-    const beeId = drawerOpener.getAttribute('data-bee');
-    const trigger = drawerOpener.isConnected ? drawerOpener : beeEls.get(beeId)?.card;
-    (trigger || document.getElementById('hive-refresh')).focus();
-  }
-  drawerOpener = null;
+  if (drawerOpenerKey && currentView === 'swarm' &&
+      !restoreFocus(document.getElementById('swarm-view'), drawerOpenerKey, false))
+    document.getElementById('hive-refresh').focus();
+  drawerOpenerKey = null;
 }
 drawer.oncancel = e => { e.preventDefault(); closeDrawer(); };
 drawer.onkeydown = e => {
@@ -1234,22 +1319,33 @@ function collapsePlugin(pid) {
 
 function renderSecondary(d) {
   const body = document.getElementById('secondary-body'), parts = [];
-  const cfg = d.config || {};
+  const cfg = d.config || {}, plugins = d.plugins || [];
+  const sig = JSON.stringify({
+    lang: LANG, mode: d.mode || '', ro: REMOTE_READONLY, cfg,
+    plugins: plugins.map(p => [p.id, p.title, p.status, shortTime(p.observed_at),
+      p.section_count, pluginDetails.get(p.id) || null]),
+  });
+  if (!sectionChanged('secondary', sig)) return;
   if (cfg.status === 'collecting') parts.push($('div', 'fuel-note', t('collecting')));
   else if (!(cfg.sections || []).length) parts.push($('div', 'fuel-note', cfg.reason ? trData(cfg.reason) : t('cfg_off')));
   for (const sec of cfg.sections || []) parts.push(sectionBlock(sec));
-  for (const p of d.plugins || []) {
+  const seen = new Map();
+  for (const p of plugins) {
     const card = $('div', 'plug'), head = $('div', 'plug-head');
     head.append($('span', '', [trData(p.title), p.status, shortTime(p.observed_at),
       t('plug_sections', p.section_count == null ? '?' : p.section_count)].filter(Boolean).join(' · ')));
     const det = pluginDetails.get(p.id);
     if (REMOTE_READONLY) { /* plugin expansion is disabled remotely */ }
     else if (d.mode === 'demo') head.append($('span', 'fuel-note', t('plug_demo_locked')));
-    else if (det && det.state === 'ok') head.append(btn(t('plug_collapse'), () => collapsePlugin(p.id), 'soft'));
-    else {
+    else if (det && det.state === 'ok') {
+      const b = btn(t('plug_collapse'), () => collapsePlugin(p.id), 'soft');
+      setFocusKey(seen, b, 'plug:' + (p.id || ''));
+      head.append(b);
+    } else {
       const b = btn(det && det.state === 'loading' ? t('plug_loading') : t('plug_expand'),
         () => expandPlugin(p.id), 'soft');
       b.disabled = !!det && det.state === 'loading';
+      setFocusKey(seen, b, 'plug:' + (p.id || ''));
       head.append(b);
     }
     card.append(head);
@@ -1263,7 +1359,7 @@ function renderSecondary(d) {
     }
     parts.push(card);
   }
-  body.replaceChildren(...parts);
+  withFocus(body, () => body.replaceChildren(...parts));
 }
 
 async function refresh() {

@@ -966,6 +966,8 @@ global.document = {
   createTextNode: t => ({ textContent: String(t) }),
   addEventListener() {}, body: _body, activeElement: _body, visibilityState: 'visible',
 };
+for (const id of ['chambers', 'board-strip'])
+  document.getElementById('swarm-view').append(document.getElementById(id));
 try { global.navigator = {}; } catch {}      // read-only in newer node; copy() is unused
 global.requestAnimationFrame = f => f();
 global.setInterval = () => 0;
@@ -1204,6 +1206,17 @@ assert.match(drawer.textContent, /标签team: UI/);
 assert.ok(key(drawer, 'Tab'), 'a drawer without links must keep focus on Close');
 drawer.querySelectorAll('button, a[href]')[0].onclick();
 assert.strictEqual(document.activeElement, relabelledTrigger);
+const boards = ['acme/swarm#7', 'acme/swarm#9'].map(board =>
+  ({ board, status: 'ok', blocks: [{ key: '3', state: 'working' }] }));
+const boardPill = i => api.boardStrip().firstChild.children[1].children[i].lastChild.firstChild;
+api.renderBoards({ boards });
+const pillOpener = boardPill(0);
+pillOpener.focus();
+pillOpener.onclick();
+api.renderBoards({ boards: [...boards].reverse() });
+assert.strictEqual(pillOpener.isConnected, false);
+drawer.oncancel({ preventDefault() {} });
+assert.strictEqual(document.activeElement, boardPill(1), 'restore the block pill from the original board');
 console.log('drawer keyboard checks passed');
 (async () => {
   const payload = { mode: 'live', config: { status: 'ok', sections: [] },

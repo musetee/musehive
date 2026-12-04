@@ -794,11 +794,16 @@ function withFocus(root, fn) {
   const act = document.activeElement;
   const key = act && isInside(root, act) ? focusKeyOf(act) : null;
   fn();
-  if (!key) return;
+  restoreFocus(root, key);
+}
+function restoreFocus(root, key, preventScroll = true) {
+  if (!key) return false;
   const next = findFocusKey(root, key);
   if (next && typeof next.focus === 'function' && !next.disabled) {
-    try { next.focus({ preventScroll: true }); } catch { next.focus(); }
+    try { next.focus({ preventScroll }); } catch { next.focus(); }
+    return true;
   }
+  return false;
 }
 
 function renderDock(d) {
@@ -1037,7 +1042,7 @@ function beeCard(b, zone) {
   const card = $('article'), top = $('div', 'member-top'), info = $('div', 'member-info');
   card.setAttribute('role', 'button');
   card.tabIndex = 0;
-  card.setAttribute('data-bee', b.id || '');
+  card.setAttribute('data-focus-key', 'bee:' + (b.id || ''));
   card._p = { name: $('h3'), badges: $('div'), status: $('div', 'bee-status'),
               model: $('span', 'model'), state: $('span', 'state') };
   info.append(card._p.name, card._p.badges, card._p.status);
@@ -1198,7 +1203,7 @@ function renderBoards(d) {
 }
 
 const drawer = document.getElementById('bee-drawer');
-let drawerOpener = null;
+let drawerOpenerKey = null;
 
 function fillDrawer(title, pairs, links, opener) {
   const head = $('div', 'drawer-x'), heading = $('h3', '', title);
@@ -1219,7 +1224,7 @@ function fillDrawer(title, pairs, links, opener) {
     a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
     dd.append(a); kv.append($('dt', '', k), dd);
   }
-  drawerOpener = opener;
+  drawerOpenerKey = focusKeyOf(opener);
   drawer.replaceChildren(head, kv);
   if (drawer.open) close.focus();
   else drawer.showModal();
@@ -1260,12 +1265,10 @@ function closeDrawer() {
   if (!drawer.open) return;
   drawer.close();
   lastDrawer = null;
-  if (drawerOpener && currentView === 'swarm') {
-    const beeId = drawerOpener.getAttribute('data-bee');
-    const trigger = drawerOpener.isConnected ? drawerOpener : beeEls.get(beeId)?.card;
-    (trigger || document.getElementById('hive-refresh')).focus();
-  }
-  drawerOpener = null;
+  if (drawerOpenerKey && currentView === 'swarm' &&
+      !restoreFocus(document.getElementById('swarm-view'), drawerOpenerKey, false))
+    document.getElementById('hive-refresh').focus();
+  drawerOpenerKey = null;
 }
 drawer.oncancel = e => { e.preventDefault(); closeDrawer(); };
 drawer.onkeydown = e => {
