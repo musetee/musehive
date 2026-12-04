@@ -1373,6 +1373,53 @@ console.log('chamber checks passed');
   assert.notStrictEqual(document.activeElement, document.body, 'focus must not drop to body when dock updates');
   assert.ok(hasCls(document.activeElement, 'ny-link'), 'focus must stay on .ny-link');
 
+  // Duplicate slot keys on a board or duplicate/truncated model pool ids must keep focus on the 2nd item.
+  nextResp = fullPayload({
+    etag: '"f-dup1"',
+    boards: [{ board: 'acme/swarm#7', url: 'https://example.invalid/b/7', title: 'Sprint board',
+      status: 'ok', reason: '', summary: { total: 2, done: 1 }, blocks: [
+        { key: '3', state: 'done', title: 'Old slot 3', generation: 1 },
+        { key: '3', state: 'working', title: 'New slot 3', generation: 2 },
+      ] }],
+    model_pool: {
+      status: 'ok', source: 'builtin', floors: { r5h: 5, r7d: 5 },
+      active: [
+        { id: 'same_truncated_id', label: 'Pool A', vendor: 'claude', family: 'claude',
+          model: 'm1', roles: ['worker'], enabled: true, url: 'https://example.invalid/a' },
+        { id: 'same_truncated_id', label: 'Pool B', vendor: 'claude', family: 'claude',
+          model: 'm2', roles: ['scout'], enabled: true, url: 'https://example.invalid/b' },
+      ],
+      unused: [],
+    },
+  });
+  await api.pollHive();
+  const dupPills = findAll(boardEl, n => hasCls(n, 'bpill'));
+  dupPills[1].focus();
+  nextResp = fullPayload({
+    etag: '"f-dup2"',
+    boards: [{ board: 'acme/swarm#7', url: 'https://example.invalid/b/7', title: 'Sprint board',
+      status: 'ok', reason: '', summary: { total: 2, done: 1 }, blocks: [
+        { key: '3', state: 'done', title: 'Old slot 3', generation: 1 },
+        { key: '3', state: 'delivered', title: 'New slot 3', generation: 2 },
+      ] }],
+    model_pool: nextResp.model_pool,
+  });
+  await api.pollHive();
+  assert.match(document.activeElement.title, /New slot 3/, 'duplicate board slot keys must keep focus on 2nd pill');
+
+  const dupPools = findAll(mpBody, n => hasCls(n, 'mp-open'));
+  dupPools[1].focus();
+  nextResp = fullPayload({
+    etag: '"f-dup3"',
+    boards: nextResp.boards,
+    model_pool: nextResp.model_pool,
+    quota: { status: 'ok', vendors: [{ vendor: 'claude', status: 'ok',
+      windows: [{ name: '5h', pct: 30, remaining_text: '30%' }] }] },
+  });
+  await api.pollHive();
+  assert.strictEqual(document.activeElement.href, 'https://example.invalid/b',
+    'duplicate model pool ids must keep focus on 2nd link');
+
   // Language switch must still re-render cached sections in the new language.
   api.setLang('zh');
   assert.match(dockEl.textContent, /打开 GitHub ↗/);
