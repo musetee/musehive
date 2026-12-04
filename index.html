@@ -748,19 +748,68 @@ function calmDockText(d) {
   return p + ' · ' + b;
 }
 
+const sectionSig = {};
+function sectionChanged(name, sig) {
+  if (sectionSig[name] === sig) return false;
+  sectionSig[name] = sig;
+  return true;
+}
+function isInside(root, node) {
+  for (let n = node; n; n = n.parentNode || n.parent) if (n === root) return true;
+  return false;
+}
+function focusKeyOf(node) {
+  if (!node) return null;
+  return (node.getAttribute ? node.getAttribute('data-focus-key') : (node.attrs && node.attrs['data-focus-key'])) || null;
+}
+function findFocusKey(root, key) {
+  if (root.querySelectorAll) {
+    for (const el of root.querySelectorAll('[data-focus-key]'))
+      if (el.getAttribute('data-focus-key') === key) return el;
+    return null;
+  }
+  const stack = [...(root.children || [])];
+  while (stack.length) {
+    const n = stack.shift();
+    if (!n || typeof n !== 'object') continue;
+    if (focusKeyOf(n) === key) return n;
+    if (n.children) stack.push(...n.children);
+  }
+  return null;
+}
+function withFocus(root, fn) {
+  const act = document.activeElement;
+  const key = act && isInside(root, act) ? focusKeyOf(act) : null;
+  fn();
+  if (!key) return;
+  const next = findFocusKey(root, key);
+  if (next && typeof next.focus === 'function' && !next.disabled) {
+    try { next.focus({ preventScroll: true }); } catch { next.focus(); }
+  }
+}
+
 function renderDock(d) {
   const dock = document.getElementById('needs-dock'), items = d.needs_you || [];
   if (!items.length) {
+    const text = calmDockText(d);
+    if (!sectionChanged('dock', JSON.stringify({ lang: LANG, calm: text }))) return;
     dock.className = 'dock dock-calm';
-    dock.textContent = calmDockText(d);
+    dock.textContent = text;
     return;
   }
+  const sig = JSON.stringify({
+    lang: LANG,
+    mode: d.mode || '',
+    items: items.map((n, i) => [n.id, n.source, n.reason, n.board, n.block_key, n.title,
+      n.pane, n.workspace_label, n.workspace, n.gate, n.url, shortTime(n.observed_at), i]),
+  });
+  if (!sectionChanged('dock', sig)) return;
   dock.className = 'dock dock-alert';
   const head = $('div', 'dock-head');
   head.append($('span', 'breathe'), document.createTextNode(t('dock_alert', items.length)),
     $('span', 'pill', d.mode === 'demo' ? t('tag_demo') : t('tag_local')));
   const list = $('div', 'ny');
-  for (const n of items) {
+  items.forEach((n, i) => {
     const card = $('div', 'ny-card'), body = $('div');
     body.style.flex = '1'; body.style.minWidth = '0';
     body.append($('div', 'ny-why', n.reason ? trData(n.reason) : t('need_fallback')));
@@ -774,19 +823,22 @@ function renderDock(d) {
       ? $('span', 'ny-gate', t('gate_board', n.gate))
       : isTodo ? $('span', 'ny-gate', t('tag_todo'))   // optional scripts/boss_todo.py queue
       : $('span', 'bee-src', mpOwn(SRC_L[LANG], n.source) || n.source || '?');
+    const fk = 'ny:' + (n.id != null ? String(n.id) : [n.source, n.board, n.block_key, n.pane, i].join('|'));
     // Only a real http(s) link is ever rendered — anything else keeps Copy.
     if ((isBoard || isTodo) && typeof n.url === 'string' && /^https?:\/\//.test(n.url)) {
       const a = $('a', 'ny-link', t('open_github'));
       a.href = n.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.setAttribute('data-focus-key', fk);
       card.append(pill, body, a);
     } else {
       const cp = btn(t('btn_copy'), () => copy([trData(n.reason), n.pane, n.board,
         trData(n.workspace_label || n.workspace), trData(n.title)].filter(Boolean).join(' · '), cp), 'soft');
+      cp.setAttribute('data-focus-key', fk);
       card.append(pill, body, cp);
     }
     list.append(card);
-  }
-  dock.replaceChildren(head, list);
+  });
+  withFocus(dock, () => dock.replaceChildren(head, list));
 }
 
 function gauge(label, pct, val, cls) {
@@ -879,7 +931,7 @@ function mpChip(p, quota, floors) {
   const link = mpHref(p.url);
   const chip = $('div', 'mp-chip' + (p.enabled ? '' : ' off'));
   const open = $(link ? 'a' : 'span', 'mp-open'), ico = $('span', 'mp-ico');
-  if (link) { open.href = p.url; open.target = '_blank'; open.rel = 'noopener noreferrer'; open.title = t('mp_open_title'); }
+  if (link) { open.href = p.url; open.target = '_blank'; open.rel = 'noopener noreferrer'; open.title = t('mp_open_title'); open.setAttribute('data-focus-key', 'mp:' + (p.id != null ? String(p.id) : p.label || '')); }
   ico.innerHTML = '<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="'
     + (mpOwn(MP_ICON, p.vendor + '/' + p.family) || mpOwn(MP_ICON, p.vendor) || MP_ICON.other) + '"/></svg>';
   ico.style.color = mpOwn(VC, p.vendor) || mpOwn(VC, p.family) || FALLBACK[0];
@@ -895,16 +947,31 @@ function mpChip(p, quota, floors) {
 function renderModelPool(d) {
   const card = document.getElementById('model-pool'), body = document.getElementById('model-pool-body');
   const mp = d.model_pool || {}, parts = [], floors = mp.floors || {};
-  card.hidden = mp.status !== 'ok' && mp.status !== 'error';      // module removed or not read yet
+  const hidden = mp.status !== 'ok' && mp.status !== 'error';      // module removed or not read yet
+  const groups = mp.status === 'ok'
+    ? [[t('mp_active'), mp.active], [t('mp_unused'), mp.unused]].map(([title, raw]) => {
+        const list = mpList(raw).filter(p => p && typeof p === 'object');
+        return [title, list, list.map(p => [p.id, p.label, p.vendor, p.family, p.model, p.enabled,
+          mpHref(p.url) ? p.url : '', mpList(p.roles),
+          p.enabled ? mpState(p, d.quota, floors) : ['off', t('mp_disabled'), t('mp_disabled_tip')]])];
+      })
+    : [];
+  const sig = JSON.stringify({
+    lang: LANG, hidden, status: mp.status || '', reason: mp.reason || '',
+    source: mpOwn(MP_SOURCE_L[LANG], mp.source) || '?',
+    r5h: floors.r5h ?? null, r7d: floors.r7d ?? null, groups: groups.map(([title, , s]) => [title, s]),
+  });
+  if (!sectionChanged('modelPool', sig)) return;
+  card.hidden = hidden;
   if (mp.status === 'error') parts.push($('div', 'board-err', t('mp_err') + (mp.reason ? ' · ' + trData(mp.reason) : '')));
-  if (mp.status === 'ok') for (const [title, raw] of [[t('mp_active'), mp.active], [t('mp_unused'), mp.unused]]) {
-    const list = mpList(raw).filter(p => p && typeof p === 'object'), grid = $('div', 'mp-grid');
+  for (const [title, list] of groups) {
+    const grid = $('div', 'mp-grid');
     grid.append(...list.map(p => mpChip(p, d.quota, floors)));
     parts.push($('div', 'mp-group', title + ' · ' + list.length), list.length ? grid : $('div', 'fuel-note', t('mp_empty')));
   }
   parts.push($('div', 'fuel-meta', [t('mp_meta_src', mpOwn(MP_SOURCE_L[LANG], mp.source) || '?'), ...(mp.status !== 'ok' ? [] : [floors.r5h != null && floors.r7d != null
     && t('mp_meta_floor', floors.r5h, floors.r7d), t('mp_meta_hint')])].filter(Boolean).join(' · ')));
-  body.replaceChildren(...parts);
+  withFocus(body, () => body.replaceChildren(...parts));
 }
 
 const chamberEls = new Map();   // zone -> {sec, h3, grid, cnt, more}; sections stay mounted
@@ -1065,6 +1132,7 @@ const BSTATE = {
 function blockPill(board, blk) {
   const st = BSTATE[blk.state] || ['?', 'st-ready'];
   const p = $('button', 'bpill ' + st[1], st[0] + ' s' + (blk.key || '?'));
+  p.setAttribute('data-focus-key', 'bpill:' + (board.board || '') + ':' + (blk.key != null ? String(blk.key) : ''));
   p.title = [trData(blk.title), blk.state, blk.generation != null ? 'g' + blk.generation : '',
     blk.worker_label, trData(blk.blocked_reason)].filter(Boolean).join(' · ');
   p.onclick = () => openBlockDrawer(board, blk);
@@ -1078,6 +1146,7 @@ function boardCard(b) {
   if (typeof b.url === 'string' && /^https?:\/\//.test(b.url)) {
     const a = $('a', 'board-title', titleText);
     a.href = b.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    a.setAttribute('data-focus-key', 'board:' + (b.board || ''));
     head.append(a);
   } else {
     head.append($('span', 'board-title', titleText));
@@ -1098,12 +1167,13 @@ function boardCard(b) {
 
 function renderBoards(d) {
   const host = document.getElementById('board-strip'), boards = d.boards || [];
+  if (!sectionChanged('boards', JSON.stringify([LANG, boards]))) return;
   if (!boards.length) return host.replaceChildren();
   const sec = $('section', 'chamber'), head = $('div', 'chamber-head'), grid = $('div', 'board-grid');
   head.append($('h3', '', t('boards_title')), $('span', 'cnt', String(boards.length)));
   for (const b of boards) grid.append(boardCard(b));
   sec.append(head, grid);
-  host.replaceChildren(sec);
+  withFocus(host, () => host.replaceChildren(sec));
 }
 
 function fillDrawer(title, pairs, links) {
@@ -1197,22 +1267,32 @@ function collapsePlugin(pid) {
 
 function renderSecondary(d) {
   const body = document.getElementById('secondary-body'), parts = [];
-  const cfg = d.config || {};
+  const cfg = d.config || {}, plugins = d.plugins || [];
+  const sig = JSON.stringify({
+    lang: LANG, mode: d.mode || '', ro: REMOTE_READONLY, cfg,
+    plugins: plugins.map(p => [p.id, p.title, p.status, shortTime(p.observed_at),
+      p.section_count, pluginDetails.get(p.id) || null]),
+  });
+  if (!sectionChanged('secondary', sig)) return;
   if (cfg.status === 'collecting') parts.push($('div', 'fuel-note', t('collecting')));
   else if (!(cfg.sections || []).length) parts.push($('div', 'fuel-note', cfg.reason ? trData(cfg.reason) : t('cfg_off')));
   for (const sec of cfg.sections || []) parts.push(sectionBlock(sec));
-  for (const p of d.plugins || []) {
+  for (const p of plugins) {
     const card = $('div', 'plug'), head = $('div', 'plug-head');
     head.append($('span', '', [trData(p.title), p.status, shortTime(p.observed_at),
       t('plug_sections', p.section_count == null ? '?' : p.section_count)].filter(Boolean).join(' · ')));
     const det = pluginDetails.get(p.id);
     if (REMOTE_READONLY) { /* plugin expansion is disabled remotely */ }
     else if (d.mode === 'demo') head.append($('span', 'fuel-note', t('plug_demo_locked')));
-    else if (det && det.state === 'ok') head.append(btn(t('plug_collapse'), () => collapsePlugin(p.id), 'soft'));
-    else {
+    else if (det && det.state === 'ok') {
+      const b = btn(t('plug_collapse'), () => collapsePlugin(p.id), 'soft');
+      b.setAttribute('data-focus-key', 'plug:' + (p.id || ''));
+      head.append(b);
+    } else {
       const b = btn(det && det.state === 'loading' ? t('plug_loading') : t('plug_expand'),
         () => expandPlugin(p.id), 'soft');
       b.disabled = !!det && det.state === 'loading';
+      b.setAttribute('data-focus-key', 'plug:' + (p.id || ''));
       head.append(b);
     }
     card.append(head);
@@ -1226,7 +1306,7 @@ function renderSecondary(d) {
     }
     parts.push(card);
   }
-  body.replaceChildren(...parts);
+  withFocus(body, () => body.replaceChildren(...parts));
 }
 
 async function refresh() {
