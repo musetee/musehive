@@ -942,6 +942,18 @@ function el(tag) {
     setAttribute(k, v) { this.attrs[k] = String(v); },
     getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
     focus() { if (!this.disabled) global.document.activeElement = e; },
+    get isConnected() { return e.parent ? e.parent.isConnected : Object.values(ids).includes(e); },
+    showModal() { this.open = true; this.querySelectorAll('button, a[href]')[0].focus(); },
+    close() { this.open = false; },
+    querySelectorAll(selector) {
+      const matches = selector === '[data-focus-key]'
+        ? c => c.getAttribute?.('data-focus-key') != null
+        : c => c.tag === 'button' || (c.tag === 'a' && c.href);
+      return this.children.flatMap(c => [
+        ...(matches(c) ? [c] : []),
+        ...(c.querySelectorAll ? c.querySelectorAll(selector) : []),
+      ]);
+    },
     addEventListener() {},
   };
   return e;
@@ -954,6 +966,8 @@ global.document = {
   createTextNode: t => ({ textContent: String(t) }),
   addEventListener() {}, body: _body, activeElement: _body, visibilityState: 'visible',
 };
+for (const id of ['chambers', 'board-strip'])
+  document.getElementById('swarm-view').append(document.getElementById(id));
 try { global.navigator = {}; } catch {}      // read-only in newer node; copy() is unused
 global.requestAnimationFrame = f => f();
 global.setInterval = () => 0;
@@ -965,7 +979,7 @@ const api = new Function(src + `; return {
   renderDock, calmDockText, renderSecondary, expandPlugin, collapsePlugin,
   pluginDetails, setPayload: v => { lastPayload = v; }, pollHive, hive,
   renderBoards, renderHive, renderChambers,
-  setLang, getLang, trData, openDrawer, openBlockDrawer, closeDrawer,
+  setLang, getLang, trData, openDrawer, openBlockDrawer, closeDrawer, view,
   dock: () => document.getElementById('needs-dock'),
   boardStrip: () => document.getElementById('board-strip'),
   chambers: () => document.getElementById('chambers'),
@@ -1150,6 +1164,68 @@ assert.strictEqual(moves, 0, 'a kept card must not move when a sibling leaves');
 assert.strictEqual(wg.children.length, 1);
 assert.strictEqual(wg.children[0], keep);
 console.log('chamber checks passed');
+// Keyboard activation, modal focus, and restoration to a bee that moved on a poll.
+api.hive.on = true;
+api.view('swarm');
+api.hive.on = false;
+assert.match(fs.readFileSync(process.argv[2], 'utf8'), /<dialog id="bee-drawer"[^>]*role="dialog" aria-modal="true" aria-labelledby="bee-drawer-title"/);
+const detail = tb('detail', { labels: {}, mode: 'headless', deliverable_url: 'https://example.invalid/pr' });
+api.renderChambers({ bees: [detail, tb('another')] });
+const [trigger, other] = gridOf(0).children, drawer = api.drawer();
+const key = (target, key, shiftKey = false) => {
+  let prevented = false;
+  target.onkeydown({ key, shiftKey, preventDefault: () => { prevented = true; } });
+  return prevented;
+};
+assert.strictEqual(trigger.getAttribute('role'), 'button');
+assert.strictEqual(trigger.getAttribute('aria-label'), 'bee-detail');
+const status = trigger.firstChild.lastChild.lastChild;
+assert.ok(status.id, 'the visible status needs an ID');
+assert.strictEqual(trigger.getAttribute('aria-describedby'), status.id);
+assert.notStrictEqual(other.getAttribute('aria-describedby'), status.id);
+assert.strictEqual(status.textContent, 'working · headless');
+api.renderChambers({ bees: [{ ...detail, mode: 'interactive' }, tb('another')] });
+assert.strictEqual(trigger.getAttribute('aria-describedby'), status.id);
+assert.strictEqual(status.textContent, 'working · interactive');
+assert.strictEqual(trigger.tabIndex, 0);
+trigger.focus();
+assert.ok(key(trigger, ' '), 'Space must prevent scrolling');
+assert.ok(drawer.open, 'Space must open the drawer');
+assert.doesNotMatch(drawer.textContent, /标签/);
+const [close, link] = drawer.querySelectorAll('button, a[href]');
+assert.strictEqual(drawer.firstChild.firstChild.id, 'bee-drawer-title');
+assert.strictEqual(document.activeElement, close);
+assert.strictEqual(link.textContent, '打开链接 ↗');
+assert.ok(key(drawer, 'Tab', true), 'Shift+Tab must wrap to the final link');
+assert.strictEqual(document.activeElement, link);
+assert.ok(key(drawer, 'Tab'), 'Tab must wrap to Close from the final link');
+assert.strictEqual(document.activeElement, close);
+api.renderChambers({ bees: [{ ...detail, zone: 'attention' }] });
+drawer.oncancel({ preventDefault() {} });
+assert.ok(!drawer.open);
+const movedTrigger = gridOf(0).children[0];
+assert.notStrictEqual(trigger, movedTrigger);
+assert.strictEqual(document.activeElement, movedTrigger);
+api.renderChambers({ bees: [{ ...detail, labels: { team: 'UI' }, deliverable_url: '' }] });
+const relabelledTrigger = gridOf(0).children[0];
+key(relabelledTrigger, 'Enter');
+assert.ok(drawer.open, 'Enter must open the drawer');
+assert.match(drawer.textContent, /标签team: UI/);
+assert.ok(key(drawer, 'Tab'), 'a drawer without links must keep focus on Close');
+drawer.querySelectorAll('button, a[href]')[0].onclick();
+assert.strictEqual(document.activeElement, relabelledTrigger);
+const boards = ['acme/swarm#7', 'acme/swarm#9'].map(board =>
+  ({ board, status: 'ok', blocks: [{ key: '3', state: 'working' }] }));
+const boardPill = i => api.boardStrip().firstChild.children[1].children[i].lastChild.firstChild;
+api.renderBoards({ boards });
+const pillOpener = boardPill(0);
+pillOpener.focus();
+pillOpener.onclick();
+api.renderBoards({ boards: [...boards].reverse() });
+assert.strictEqual(pillOpener.isConnected, false);
+drawer.oncancel({ preventDefault() {} });
+assert.strictEqual(document.activeElement, boardPill(1), 'restore the block pill from the original board');
+console.log('drawer keyboard checks passed');
 (async () => {
   const payload = { mode: 'live', config: { status: 'ok', sections: [] },
                     plugins: [{ id: 'extra', title: 'P', status: 'ok',
@@ -1451,6 +1527,9 @@ class HiveUiTest(unittest.TestCase):
 
     def test_chamber_cards_patch_in_place(self):
         self.run_ui("chamber checks passed")
+
+    def test_drawer_keyboard_and_labels(self):
+        self.run_ui("drawer keyboard checks passed")
 
     def test_plugin_expansion_survives_re_renders(self):
         self.run_ui("plugin checks passed")

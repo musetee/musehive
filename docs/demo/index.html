@@ -154,8 +154,12 @@ a.board-title:hover { color:var(--accent); }
 .bpill.st-deliv { color:#8fcea7; }
 .bpill.st-ready { color:#9aa893; border-style:dashed; }
 .bpill.st-void { opacity:.55; }
-.drawer { position:fixed; top:0; right:0; bottom:0; width:min(400px,94vw); background:#141815; border-left:1px solid var(--line); z-index:30; padding:20px; overflow-y:auto; box-shadow:-16px 0 44px #000c; }
+.drawer { position:fixed; inset:0 0 0 auto; width:min(400px,94vw); height:100%; max-width:none; max-height:none; margin:0; color:var(--text); background:#141815; border:0; border-left:1px solid var(--line); padding:20px; overflow-y:auto; box-shadow:-16px 0 44px #000c; }
+.drawer::backdrop { background:transparent; }
 .drawer h3 { font-size:14px; margin:0; } .drawer-x { display:flex; justify-content:space-between; align-items:center; }
+.drawer-link { color:var(--accent); text-underline-offset:3px; }
+.drawer-link:hover { color:var(--amber); }
+.drawer-link:focus-visible { outline:2px solid var(--accent); outline-offset:3px; border-radius:2px; }
 .kv { display:grid; grid-template-columns:96px 1fr; gap:7px 14px; font-size:12px; margin-top:16px; }
 .kv dt { color:var(--sub); } .kv dd { margin:0; overflow-wrap:anywhere; }
 .sec-h { font-size:12px; margin:16px 0 4px; color:var(--text); font-weight:600; }
@@ -175,9 +179,14 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
 @media (max-width:1100px) { .roster { grid-template-columns:repeat(2,minmax(0,1fr)); } .bees { grid-template-columns:repeat(2,minmax(0,1fr)); } .board-grid { grid-template-columns:1fr; } .telemetry { grid-template-columns:1fr; } .wrap { padding:30px 28px; } .topline { padding:0 28px; } }
 @media (max-width:760px) { .shell { display:block; } .sidebar { padding:16px 20px; gap:20px; border-right:0; border-bottom:1px solid var(--line); }
   .sidebar .label, .sidebar-foot { display:none; } nav { display:flex; } nav button { flex:1; text-align:center; padding:10px; } .topline { min-height:48px; padding:8px 20px; font-size:10px; flex-wrap:wrap; }
+  .top-actions { min-width:0; justify-content:flex-start; } .top-actions .pill { white-space:nowrap; }
   .wrap { padding:26px 20px; } .hero { margin-bottom:24px; min-height:120px; } h1 { font-size:30px; letter-spacing:-1px; } .lead { font-size:12px; }
   .hero-art { display:none; } .row { flex-wrap:wrap; gap:14px; } .track { min-width:70px; } .top { padding:16px; } .progress-copy small { display:none; }
   .roster { grid-template-columns:1fr; } .bees { grid-template-columns:1fr; } .metrics { margin-bottom:24px; } .metric { padding:16px; } .metric b { font-size:24px; }
+  .ny { grid-template-columns:minmax(0,1fr); }
+  .ny-card { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; overflow-wrap:anywhere; }
+  .ny-card > :first-child { justify-self:start; white-space:normal; }
+  .ny-card > div { grid-column:1 / -1; grid-row:2; }
   .ny-meta { white-space:normal; } .fuel-row { grid-template-columns:70px 1fr; } .drawer { width:min(340px,96vw); }
   .head { flex-wrap:wrap; } .act { margin-left:36px; } .txt { flex-basis:calc(100% - 40px); } .cmd { flex-wrap:wrap; } .cmd code { flex-basis:100%; }
   .member-top { min-height:108px; } footer { font-size:9px; } }
@@ -225,7 +234,7 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
       <div class="card" style="padding:6px 18px 14px;margin-top:12px" id="secondary-body"></div></details>
     <p class="cov-note" id="coverage-note"></p>
   </section>
-  <aside id="bee-drawer" class="drawer" hidden aria-label="Bee detail"></aside>
+  <dialog id="bee-drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="bee-drawer-title"></dialog>
   <footer><span id="footer-brand">MUSEHIVE / LOCAL SWARM CONSOLE</span><span id="footer-note">One step closer to the swarm.</span></footer>
 </main></div></div>
 <script>const DEMO_JSON = {"bees":[{"fresh":true,"id":"proc-codex-4242","kind":"codex","mode":"headless","name":"codex #4242","observed_at":"2026-12-03T21:38:44+01:00","source":"local_proc","status":"working","zone":"working"},{"fresh":true,"id":"proc-devin-5311","kind":"devin","mode":"interactive","name":"devin #5311","observed_at":"2026-12-03T21:38:44+01:00","source":"local_proc","status":"working","zone":"working"},{"animated":true,"board_urls":{"demo/example#1":"https://example.invalid/demo/example/issues/1"},"boards":["demo/example#1"],"class":"working","comment_url":"https://example.invalid/demo/example/issues/1","fresh":true,"id":"pane-w1:p1","kind":"claude","labels":{},"model":"Claude · demo","name":"蜂后 · #1","observed_at":"2026-12-03T21:38:44+01:00","pane":"w1:p1","queen_reported_at":"2026-12-03T21:38:44+01:00","role":"coordinator","source":"fleet","sources":["board","fleet"],"status":"working","title":"分派 W2 蜂巢驾驶舱","workspace":"w1","workspace_label":"demo 蜂巢","zone":"working"},{"class":"waiting","fresh":true,"id":"pane-w1:p2","kind":"claude","labels":{"waiting":"waiting E074 ~6:45"},"name":"scout","observed_at":"2026-12-03T21:38:44+01:00","pane":"w1:p2","source":"fleet","status":"idle","title":"等 E074 的远端结果","workspace":"w1","workspace_label":"demo 蜂巢","zone":"attention"},{"class":"working","fresh":true,"id":"pane-w1:p3","kind":"codex","labels":{"need":"等拍板：W3 是否合并"},"name":"guard","observed_at":"2026-12-03T21:38:44+01:00","pane":"w1:p3","source":"fleet","status":"working","title":"评审措辞等你拍板","workspace":"w1","workspace_label":"demo 蜂巢","zone":"attention"},{"fresh":false,"id":"session-rest-01","kind":"claude","model":"Claude · demo","name":"rest-01","observed_at":"2026-12-03T21:38:44+01:00","role":"worker","source":"session","status":"sleeping","zone":"resting"},{"animated":false,"block_key":"2","board":"demo/example#1","board_recorded":true,"board_state":"working","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":null,"fresh":false,"generation":1,"id":"board-demo/example#1#2","kind":"claude","model":"Claude · demo","name":"demo bee-2","observed_at":"2026-12-03T21:38:44+01:00","role":"worker","source":"board","status":"working","title":"演示块 · 进行中的接线","zone":"working"},{"animated":false,"block_key":"3","board":"demo/example#1","board_recorded":true,"board_state":"blocked","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":"https://example.invalid/demo/example/issues/1#delivered","fresh":false,"generation":1,"id":"board-demo/example#1#3","kind":"codex","model":"Codex · demo","name":"demo bee-3","observed_at":"2026-12-03T21:38:44+01:00","role":"worker","source":"board","status":"blocked","title":"演示块 · 等拍板的合并","zone":"attention"}],"boards":[{"blocks":[{"blocked_gate":null,"blocked_reason":null,"comment_url":null,"deliverable_url":null,"generation":1,"key":"1","state":"done","title":"演示块 · 已完成的骨架","updated_at":"2026-12-03T21:38:44+01:00","worker_label":"claude/demo · bee-1"},{"blocked_gate":null,"blocked_reason":null,"comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":null,"generation":1,"key":"2","state":"working","title":"演示块 · 进行中的接线","updated_at":"2026-12-03T21:38:44+01:00","worker_label":"claude/demo · bee-2"},{"blocked_gate":"merge","blocked_reason":"等你拍板：演示硬闸是否放行","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":"https://example.invalid/demo/example/issues/1#delivered","generation":1,"key":"3","state":"blocked","title":"演示块 · 等拍板的合并","updated_at":"2026-12-03T21:38:44+01:00","worker_label":"codex/demo · bee-3"}],"board":"demo/example#1","observed_at":"2026-12-03T21:38:44+01:00","plan_id":"demo-plan","reason":"","status":"ok","summary":{"blocked":1,"done":1,"total":3,"working":1},"title":"演示看板 · demo board","url":"https://example.invalid/demo/example/issues/1"}],"collecting":[],"config":{"observed_at":"2026-12-03T21:38:44+01:00","sections":[{"columns":["角色","选择","来源"],"heading":"阵容 · 本机默认","rows":[["工蜂","Claude 子代理，否则 Devin","内置默认（queen/references/lineup.md）"],["守卫蜂","claude / haiku","内置默认（queen/references/lineup.md）"],["侦察蜂","verify-review.md 的第一个侦察蜂","内置默认（queen/references/lineup.md）"]]},{"columns":["类别","范围","合并前要的记录"],"heading":"合并规则 · queen demo","note":"演示数据","rows":[["第 1 类","docs/tests/tooling","guard 蜂跑测试"],["第 2 类","产品代码","guard + scout 评审"],["第 3 类","公开界面与安全","用户在 PR 上亲自验收"]]}],"status":"ok"},"coverage":{"boards":{"configured":true,"connected":true,"note":"","partial":false},"panes":{"connected":true},"processes":{"connected":true},"sessions":{"mode":"demo","note":"演示蜂巢 — 展示用数据，不是真实蜂群。"},"tasks":{"count":0,"note":"","status":"unconfigured"}},"etag":"\"1d1f2e360ed05ccb080661aa\"","gate":{"cores":8,"io_avg10":4.2,"io_max":30.0,"io_state":"ok","limit":8.0,"load":3.4,"load_factor":1.0,"observed_at":"2026-12-03T21:38:44+01:00","reason":null,"source":"演示数据","verdict":"ok"},"mode":"demo","model_pool":{"active":[{"client":"claude","enabled":true,"family":"claude","id":"claude","label":"Claude","model":"fable","roles":["worker","guard","scout"],"url":"https://claude.ai/settings/usage","vendor":"claude"},{"client":"codex","enabled":true,"family":"openai","id":"codex","label":"Codex","model":"gpt-6.2-astra","roles":["worker","guard","scout"],"url":"https://chatgpt.com/codex/settings/usage","vendor":"codex"},{"client":"agy","enabled":true,"family":"gemini","id":"agy_gemini","label":"AGY · Gemini","model":"gemini-4-neon-high","roles":["guard","scout"],"url":"https://one.google.com","vendor":"antigravity"},{"client":"agy","enabled":true,"family":"claude","id":"agy_claude","label":"AGY · Claude/GPT","model":"claude-opus-5-5-high","roles":["worker","guard","scout"],"url":"https://one.google.com","vendor":"antigravity"}],"configured":false,"floors":{"r5h":5.0,"r7d":5.0},"source":"demo","status":"ok","unused":[{"client":"devin","enabled":false,"family":"devin","id":"devin","label":"Devin","model":"default","roles":["worker","guard","scout"],"url":"https://app.devin.ai/settings","vendor":"devin"}]},"needs_you":[{"agent":"codex","id":"need-pane-w1:p3","observed_at":"2026-12-03T21:38:44+01:00","pane":"w1:p3","reason":"标签 need: 等拍板：W3 是否合并","source":"fleet","title":"评审措辞等你拍板","workspace":"w1","workspace_label":"demo 蜂巢"},{"block_key":"3","board":"demo/example#1","gate":"merge","generation":1,"id":"demo/example#1::demo-need-3","observed_at":"2026-12-03T21:38:44+01:00","reason":"等你拍板：演示硬闸是否放行","source":"board","title":"演示块 · 等拍板的合并","url":"https://example.invalid/demo/example/issues/1"}],"observed_at":"2026-12-03T21:38:44+01:00","plugins":[{"id":"demo-board","observed_at":"2026-12-03T21:38:44+01:00","section_count":2,"status":"ok","title":"演示面板 · demo panel"}],"quota":{"observed_at":"2026-12-03T21:38:44+01:00","reason":null,"status":"partial","vendors":[{"note":null,"status":"ok","vendor":"claude","windows":[{"name":"5h","observed_at":"2026-12-03T21:38:44+01:00","pct":72.0,"remaining_text":"72%","reset_at":"12-01 01:00"}]},{"note":null,"status":"ok","vendor":"codex","windows":[{"name":"日","observed_at":"2026-12-03T21:38:44+01:00","pct":41.0,"remaining_text":"41%","reset_at":"11-30 08:00"},{"name":"周","observed_at":"2026-12-03T21:38:44+01:00","pct":63.0,"remaining_text":"63%","reset_at":"12-05 08:00"}]},{"note":"未知 · 该版本的读取方式仅支持 macOS","status":"unavailable","vendor":"devin","windows":[]},{"note":null,"status":"ok","vendor":"antigravity","windows":[{"name":"周","observed_at":"2026-12-03T21:38:44+01:00","pct":18.0,"remaining_text":"18%","reset_at":"12-04 12:00"}]}]},"sources":{"boards":{"lane":"slow","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":25.0},"config":{"lane":"slow","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":60.0},"fleet":{"lane":"fast","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":2.5},"local":{"lane":"fast","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":2.5},"model_pool":{"lane":"fast","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":60.0},"plugins":{"lane":"slow","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":60.0},"quota":{"lane":"slow","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":90.0},"sessions":{"lane":"fast","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":2.5},"tasks":{"lane":"fast","observed_at":"2026-12-03T21:38:44+01:00","status":"ok","ttl":2.5}},"task_status":{"count":0,"note":"","status":"unconfigured"},"version":"hive/1"};</script>
@@ -607,8 +616,7 @@ function setLang(next) {
     renderPulse(null);
     renderFuel(null);
   }
-  const dr = document.getElementById('bee-drawer');
-  if (dr && !dr.hidden && lastDrawer) lastDrawer();
+  if (lastDrawer) lastDrawer();
 }
 function getLang() { return LANG; }
 
@@ -749,19 +757,78 @@ function calmDockText(d) {
   return p + ' · ' + b;
 }
 
+const sectionSig = {};
+function sectionChanged(name, sig) {
+  if (sectionSig[name] === sig) return false;
+  sectionSig[name] = sig;
+  return true;
+}
+function isInside(root, node) {
+  for (let n = node; n; n = n.parentNode || n.parent) if (n === root) return true;
+  return false;
+}
+function focusKeyOf(node) {
+  if (!node) return null;
+  return (node.getAttribute ? node.getAttribute('data-focus-key') : (node.attrs && node.attrs['data-focus-key'])) || null;
+}
+function findFocusKey(root, key) {
+  if (root.querySelectorAll) {
+    for (const el of root.querySelectorAll('[data-focus-key]'))
+      if (el.getAttribute('data-focus-key') === key) return el;
+    return null;
+  }
+  const stack = [...(root.children || [])];
+  while (stack.length) {
+    const n = stack.shift();
+    if (!n || typeof n !== 'object') continue;
+    if (focusKeyOf(n) === key) return n;
+    if (n.children) stack.push(...n.children);
+  }
+  return null;
+}
+function setFocusKey(seen, el, base) {
+  const n = seen.get(base) || 0;
+  seen.set(base, n + 1);
+  el.setAttribute('data-focus-key', n ? base + '#' + n : base);
+}
+function withFocus(root, fn) {
+  const act = document.activeElement;
+  const key = act && isInside(root, act) ? focusKeyOf(act) : null;
+  fn();
+  restoreFocus(root, key);
+}
+function restoreFocus(root, key, preventScroll = true) {
+  if (!key) return false;
+  const next = findFocusKey(root, key);
+  if (next && typeof next.focus === 'function' && !next.disabled) {
+    try { next.focus({ preventScroll }); } catch { next.focus(); }
+    return true;
+  }
+  return false;
+}
+
 function renderDock(d) {
   const dock = document.getElementById('needs-dock'), items = d.needs_you || [];
   if (!items.length) {
+    const text = calmDockText(d);
+    if (!sectionChanged('dock', JSON.stringify({ lang: LANG, calm: text }))) return;
     dock.className = 'dock dock-calm';
-    dock.textContent = calmDockText(d);
+    dock.textContent = text;
     return;
   }
+  const sig = JSON.stringify({
+    lang: LANG,
+    mode: d.mode || '',
+    items: items.map((n, i) => [n.id, n.source, n.reason, n.board, n.block_key, n.title,
+      n.pane, n.workspace_label, n.workspace, n.gate, n.url, shortTime(n.observed_at), i]),
+  });
+  if (!sectionChanged('dock', sig)) return;
   dock.className = 'dock dock-alert';
   const head = $('div', 'dock-head');
   head.append($('span', 'breathe'), document.createTextNode(t('dock_alert', items.length)),
     $('span', 'pill', d.mode === 'demo' ? t('tag_demo') : t('tag_local')));
-  const list = $('div', 'ny');
-  for (const n of items) {
+  const list = $('div', 'ny'), seen = new Map();
+  items.forEach((n, i) => {
     const card = $('div', 'ny-card'), body = $('div');
     body.style.flex = '1'; body.style.minWidth = '0';
     body.append($('div', 'ny-why', n.reason ? trData(n.reason) : t('need_fallback')));
@@ -775,19 +842,22 @@ function renderDock(d) {
       ? $('span', 'ny-gate', t('gate_board', n.gate))
       : isTodo ? $('span', 'ny-gate', t('tag_todo'))   // optional scripts/boss_todo.py queue
       : $('span', 'bee-src', mpOwn(SRC_L[LANG], n.source) || n.source || '?');
+    const fk = 'ny:' + (n.id != null ? String(n.id) : [n.source, n.board, n.block_key, n.pane, i].join('|'));
     // Only a real http(s) link is ever rendered — anything else keeps Copy.
     if ((isBoard || isTodo) && typeof n.url === 'string' && /^https?:\/\//.test(n.url)) {
       const a = $('a', 'ny-link', t('open_github'));
       a.href = n.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      setFocusKey(seen, a, fk);
       card.append(pill, body, a);
     } else {
       const cp = btn(t('btn_copy'), () => copy([trData(n.reason), n.pane, n.board,
         trData(n.workspace_label || n.workspace), trData(n.title)].filter(Boolean).join(' · '), cp), 'soft');
+      setFocusKey(seen, cp, fk);
       card.append(pill, body, cp);
     }
     list.append(card);
-  }
-  dock.replaceChildren(head, list);
+  });
+  withFocus(dock, () => dock.replaceChildren(head, list));
 }
 
 function gauge(label, pct, val, cls) {
@@ -876,11 +946,11 @@ function mpState(p, quota, floors) {
   return ['ok', r5 == null ? t('mp_only7d', low) : r7 == null ? t('mp_only5h', low) : t('mp_ready', low), tip];
 }
 
-function mpChip(p, quota, floors) {
+function mpChip(p, quota, floors, seen) {
   const link = mpHref(p.url);
   const chip = $('div', 'mp-chip' + (p.enabled ? '' : ' off'));
   const open = $(link ? 'a' : 'span', 'mp-open'), ico = $('span', 'mp-ico');
-  if (link) { open.href = p.url; open.target = '_blank'; open.rel = 'noopener noreferrer'; open.title = t('mp_open_title'); }
+  if (link) { open.href = p.url; open.target = '_blank'; open.rel = 'noopener noreferrer'; open.title = t('mp_open_title'); setFocusKey(seen, open, 'mp:' + (p.id != null ? String(p.id) : p.label || '')); }
   ico.innerHTML = '<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="'
     + (mpOwn(MP_ICON, p.vendor + '/' + p.family) || mpOwn(MP_ICON, p.vendor) || MP_ICON.other) + '"/></svg>';
   ico.style.color = mpOwn(VC, p.vendor) || mpOwn(VC, p.family) || FALLBACK[0];
@@ -896,20 +966,37 @@ function mpChip(p, quota, floors) {
 function renderModelPool(d) {
   const card = document.getElementById('model-pool'), body = document.getElementById('model-pool-body');
   const mp = d.model_pool || {}, parts = [], floors = mp.floors || {};
-  card.hidden = mp.status !== 'ok' && mp.status !== 'error';      // module removed or not read yet
+  const hidden = mp.status !== 'ok' && mp.status !== 'error';      // module removed or not read yet
+  const groups = mp.status === 'ok'
+    ? [[t('mp_active'), mp.active], [t('mp_unused'), mp.unused]].map(([title, raw]) => {
+        const list = mpList(raw).filter(p => p && typeof p === 'object');
+        return [title, list, list.map(p => [p.id, p.label, p.vendor, p.family, p.model, p.enabled,
+          mpHref(p.url) ? p.url : '', mpList(p.roles),
+          p.enabled ? mpState(p, d.quota, floors) : ['off', t('mp_disabled'), t('mp_disabled_tip')]])];
+      })
+    : [];
+  const sig = JSON.stringify({
+    lang: LANG, hidden, status: mp.status || '', reason: mp.reason || '',
+    source: mpOwn(MP_SOURCE_L[LANG], mp.source) || '?',
+    r5h: floors.r5h ?? null, r7d: floors.r7d ?? null, groups: groups.map(([title, , s]) => [title, s]),
+  });
+  if (!sectionChanged('modelPool', sig)) return;
+  card.hidden = hidden;
   if (mp.status === 'error') parts.push($('div', 'board-err', t('mp_err') + (mp.reason ? ' · ' + trData(mp.reason) : '')));
-  if (mp.status === 'ok') for (const [title, raw] of [[t('mp_active'), mp.active], [t('mp_unused'), mp.unused]]) {
-    const list = mpList(raw).filter(p => p && typeof p === 'object'), grid = $('div', 'mp-grid');
-    grid.append(...list.map(p => mpChip(p, d.quota, floors)));
+  const seen = new Map();
+  for (const [title, list] of groups) {
+    const grid = $('div', 'mp-grid');
+    grid.append(...list.map(p => mpChip(p, d.quota, floors, seen)));
     parts.push($('div', 'mp-group', title + ' · ' + list.length), list.length ? grid : $('div', 'fuel-note', t('mp_empty')));
   }
   parts.push($('div', 'fuel-meta', [t('mp_meta_src', mpOwn(MP_SOURCE_L[LANG], mp.source) || '?'), ...(mp.status !== 'ok' ? [] : [floors.r5h != null && floors.r7d != null
     && t('mp_meta_floor', floors.r5h, floors.r7d), t('mp_meta_hint')])].filter(Boolean).join(' · ')));
-  body.replaceChildren(...parts);
+  withFocus(body, () => body.replaceChildren(...parts));
 }
 
 const chamberEls = new Map();   // zone -> {sec, h3, grid, cnt, more}; sections stay mounted
 const beeEls = new Map();       // b.id -> {card, zone}; live cards keep their node
+let nextBeeStatusId = 0;
 let lastData = null;
 let restingExpanded = false;     // user's choice survives the 3 s polls
 const RESTING_CAP = 4;
@@ -930,13 +1017,18 @@ function beeFill(card, b, zone) {
   const live = zone === 'working' && b.fresh && b.animated !== false;
   const cls = 'bee-card ' + zone + (live ? ' bee-live' : '');
   if (card.className !== cls) card.className = cls;   // className writes only on real change
-  card.onclick = () => openDrawer(b);
-  card.onkeydown = e => { if (e.key === 'Enter') openDrawer(b); };
+  card.onclick = () => openDrawer(b, card);
+  card.onkeydown = e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    if (!e.repeat) card.onclick();
+  };
   card.style.setProperty('--bee', VC[b.kind] || FALLBACK[(b.id || '').length % FALLBACK.length]);
   beeDeco(card, b.role === 'coordinator' || b.role === 'queen' || /queen|蜂后/i.test(b.name || ''),
           zone === 'resting' && ['sleeping', 'idle'].includes(b.status));
   const p = card._p;
   p.name.textContent = isTask ? (b.task_id || b.id || '?') : (trData(b.name) || '?');
+  card.setAttribute('aria-label', p.name.textContent);
   p.badges.replaceChildren(...beeBadges(b));
   p.status.textContent = [trData(b.status), b.class && b.class !== b.status ? trData(b.class) : '',
                         b.mode || ''].filter(Boolean).join(' · ');
@@ -950,10 +1042,13 @@ function beeCard(b, zone) {
   // Wing flutter follows a fresh local observation only — a recorded board
   // 'working' (fresh:false / animated:false) never fakes a live heartbeat.
   const card = $('article'), top = $('div', 'member-top'), info = $('div', 'member-info');
+  card.setAttribute('role', 'button');
   card.tabIndex = 0;
-  card.setAttribute('data-bee', b.id || '');
+  card.setAttribute('data-focus-key', 'bee:' + (b.id || ''));
   card._p = { name: $('h3'), badges: $('div'), status: $('div', 'bee-status'),
               model: $('span', 'model'), state: $('span', 'state') };
+  card._p.status.id = 'bee-card-status-' + (++nextBeeStatusId);
+  card.setAttribute('aria-describedby', card._p.status.id);
   info.append(card._p.name, card._p.badges, card._p.status);
   card._deco = bee();
   top.append(card._deco.svg, info);
@@ -1063,22 +1158,24 @@ const BSTATE = {
   released: ['○', 'st-ready'], void: ['✕', 'st-void'],
 };
 
-function blockPill(board, blk) {
+function blockPill(board, blk, seen) {
   const st = BSTATE[blk.state] || ['?', 'st-ready'];
   const p = $('button', 'bpill ' + st[1], st[0] + ' s' + (blk.key || '?'));
+  setFocusKey(seen, p, 'bpill:' + (board.board || '') + ':' + (blk.key != null ? String(blk.key) : ''));
   p.title = [trData(blk.title), blk.state, blk.generation != null ? 'g' + blk.generation : '',
     blk.worker_label, trData(blk.blocked_reason)].filter(Boolean).join(' · ');
-  p.onclick = () => openBlockDrawer(board, blk);
+  p.onclick = () => openBlockDrawer(board, blk, p);
   return p;
 }
 
-function boardCard(b) {
+function boardCard(b, seen) {
   const card = $('div', 'board-card'), head = $('div', 'board-head');
   const titleText = trData(b.title) || b.board;
   // Board titles link out only when the url is a real http(s) one.
   if (typeof b.url === 'string' && /^https?:\/\//.test(b.url)) {
     const a = $('a', 'board-title', titleText);
     a.href = b.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    setFocusKey(seen, a, 'board:' + (b.board || ''));
     head.append(a);
   } else {
     head.append($('span', 'board-title', titleText));
@@ -1091,7 +1188,7 @@ function boardCard(b) {
     return card;
   }
   const pills = $('div', 'board-pills');
-  for (const blk of b.blocks || []) pills.append(blockPill(b, blk));
+  for (const blk of b.blocks || []) pills.append(blockPill(b, blk, seen));
   if (!(b.blocks || []).length) pills.append($('span', 'board-sub', t('board_empty')));
   card.append(pills);
   return card;
@@ -1099,36 +1196,46 @@ function boardCard(b) {
 
 function renderBoards(d) {
   const host = document.getElementById('board-strip'), boards = d.boards || [];
+  if (!sectionChanged('boards', JSON.stringify([LANG, boards]))) return;
   if (!boards.length) return host.replaceChildren();
   const sec = $('section', 'chamber'), head = $('div', 'chamber-head'), grid = $('div', 'board-grid');
+  const seen = new Map();
   head.append($('h3', '', t('boards_title')), $('span', 'cnt', String(boards.length)));
-  for (const b of boards) grid.append(boardCard(b));
+  for (const b of boards) grid.append(boardCard(b, seen));
   sec.append(head, grid);
-  host.replaceChildren(sec);
+  withFocus(host, () => host.replaceChildren(sec));
 }
 
-function fillDrawer(title, pairs, links) {
-  const dr = document.getElementById('bee-drawer');
-  const head = $('div', 'drawer-x');
-  head.append($('h3', '', title), btn(t('drawer_close'), closeDrawer, 'soft'));
+const drawer = document.getElementById('bee-drawer');
+let drawerOpenerKey = null;
+
+function fillDrawer(title, pairs, links, opener) {
+  const head = $('div', 'drawer-x'), heading = $('h3', '', title);
+  heading.id = 'bee-drawer-title';
+  const close = btn(t('drawer_close'), closeDrawer, 'soft');
+  close.autofocus = true;
+  head.append(heading, close);
   const kv = $('dl', 'kv');
   for (const [k, v] of pairs) {
-    if (v == null || v === '') continue;
-    kv.append($('dt', '', k), $('dd', '', typeof v === 'object'
-      ? Object.entries(v).map(([a, c]) => a + ': ' + trData(String(c))).join(' · ') : trData(String(v))));
+    if (v == null) continue;
+    const value = typeof v === 'object'
+      ? Object.entries(v).map(([a, c]) => a + ': ' + trData(String(c))).join(' · ') : trData(String(v));
+    if (value !== '') kv.append($('dt', '', k), $('dd', '', value));
   }
   for (const [k, url] of links || []) {
     if (typeof url !== 'string' || !/^https?:\/\//.test(url)) continue;
-    const dd = $('dd'), a = $('a', '', t('open_link'));
+    const dd = $('dd'), a = $('a', 'drawer-link', t('open_link'));
     a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
     dd.append(a); kv.append($('dt', '', k), dd);
   }
-  dr.replaceChildren(head, kv);
-  dr.hidden = false;
+  drawerOpenerKey = focusKeyOf(opener);
+  drawer.replaceChildren(head, kv);
+  if (drawer.open) close.focus();
+  else drawer.showModal();
 }
 
-function openDrawer(b) {
-  lastDrawer = () => openDrawer(b);
+function openDrawer(b, opener) {
+  lastDrawer = () => openDrawer(b, opener);
   const boards = b.boards || (b.board ? [b.board] : []);
   const boardLinks = boards.map(bid => [t('drawer_board_prefix') + bid, (b.board_urls || {})[bid]]);
   fillDrawer(trData(b.name) || 'bee', [
@@ -1146,20 +1253,37 @@ function openDrawer(b) {
     [t('kv_session_status'), b.session_status], [t('kv_queen_at'), b.queen_reported_at], [t('kv_note'), trData(b.note)],
     [t('kv_fresh'), b.fresh ? t('fresh_yes') : t('fresh_no')],
     [t('kv_observed'), b.observed_at]],
-    [[t('kv_pr'), b.deliverable_url], [t('kv_comment'), b.comment_url], ...boardLinks]);
+    [[t('kv_pr'), b.deliverable_url], [t('kv_comment'), b.comment_url], ...boardLinks], opener);
 }
 
-function openBlockDrawer(board, blk) {
-  lastDrawer = () => openBlockDrawer(board, blk);
+function openBlockDrawer(board, blk, opener) {
+  lastDrawer = () => openBlockDrawer(board, blk, opener);
   fillDrawer((board.board || 'board') + t('drawer_block_prefix') + (blk.key || '?'), [
     [t('kv_board'), board.board], [t('kv_title'), trData(blk.title || board.title)], [t('kv_status'), blk.state],
     [t('kv_gen'), blk.generation], [t('kv_worker'), blk.worker_label],
     [t('kv_gate'), blk.blocked_gate], [t('kv_blocked_reason'), trData(blk.blocked_reason)],
     [t('kv_updated'), blk.updated_at]],
-    [[t('kv_board_link'), board.url], [t('kv_blk_comment'), blk.comment_url], [t('kv_pr'), blk.deliverable_url]]);
+    [[t('kv_board_link'), board.url], [t('kv_blk_comment'), blk.comment_url], [t('kv_pr'), blk.deliverable_url]], opener);
 }
-function closeDrawer() { lastDrawer = null; document.getElementById('bee-drawer').hidden = true; }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+function closeDrawer() {
+  if (!drawer.open) return;
+  drawer.close();
+  lastDrawer = null;
+  if (drawerOpenerKey && currentView === 'swarm' &&
+      !restoreFocus(document.getElementById('swarm-view'), drawerOpenerKey, false))
+    document.getElementById('hive-refresh').focus();
+  drawerOpenerKey = null;
+}
+drawer.oncancel = e => { e.preventDefault(); closeDrawer(); };
+drawer.onkeydown = e => {
+  if (e.key !== 'Tab') return;
+  const stops = drawer.querySelectorAll('button, a[href]');
+  const first = stops[0], last = stops[stops.length - 1];
+  if (document.activeElement === (e.shiftKey ? first : last)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  }
+};
 
 function sectionBlock(sec) {
   const box = $('div');
@@ -1198,22 +1322,33 @@ function collapsePlugin(pid) {
 
 function renderSecondary(d) {
   const body = document.getElementById('secondary-body'), parts = [];
-  const cfg = d.config || {};
+  const cfg = d.config || {}, plugins = d.plugins || [];
+  const sig = JSON.stringify({
+    lang: LANG, mode: d.mode || '', ro: REMOTE_READONLY, cfg,
+    plugins: plugins.map(p => [p.id, p.title, p.status, shortTime(p.observed_at),
+      p.section_count, pluginDetails.get(p.id) || null]),
+  });
+  if (!sectionChanged('secondary', sig)) return;
   if (cfg.status === 'collecting') parts.push($('div', 'fuel-note', t('collecting')));
   else if (!(cfg.sections || []).length) parts.push($('div', 'fuel-note', cfg.reason ? trData(cfg.reason) : t('cfg_off')));
   for (const sec of cfg.sections || []) parts.push(sectionBlock(sec));
-  for (const p of d.plugins || []) {
+  const seen = new Map();
+  for (const p of plugins) {
     const card = $('div', 'plug'), head = $('div', 'plug-head');
     head.append($('span', '', [trData(p.title), p.status, shortTime(p.observed_at),
       t('plug_sections', p.section_count == null ? '?' : p.section_count)].filter(Boolean).join(' · ')));
     const det = pluginDetails.get(p.id);
     if (REMOTE_READONLY) { /* plugin expansion is disabled remotely */ }
     else if (d.mode === 'demo') head.append($('span', 'fuel-note', t('plug_demo_locked')));
-    else if (det && det.state === 'ok') head.append(btn(t('plug_collapse'), () => collapsePlugin(p.id), 'soft'));
-    else {
+    else if (det && det.state === 'ok') {
+      const b = btn(t('plug_collapse'), () => collapsePlugin(p.id), 'soft');
+      setFocusKey(seen, b, 'plug:' + (p.id || ''));
+      head.append(b);
+    } else {
       const b = btn(det && det.state === 'loading' ? t('plug_loading') : t('plug_expand'),
         () => expandPlugin(p.id), 'soft');
       b.disabled = !!det && det.state === 'loading';
+      setFocusKey(seen, b, 'plug:' + (p.id || ''));
       head.append(b);
     }
     card.append(head);
@@ -1227,7 +1362,7 @@ function renderSecondary(d) {
     }
     parts.push(card);
   }
-  body.replaceChildren(...parts);
+  withFocus(body, () => body.replaceChildren(...parts));
 }
 
 async function refresh() {
