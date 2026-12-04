@@ -1169,9 +1169,9 @@ api.hive.on = true;
 api.view('swarm');
 api.hive.on = false;
 assert.match(fs.readFileSync(process.argv[2], 'utf8'), /<dialog id="bee-drawer"[^>]*role="dialog" aria-modal="true" aria-labelledby="bee-drawer-title"/);
-const detail = tb('detail', { labels: {}, deliverable_url: 'https://example.invalid/pr' });
-api.renderChambers({ bees: [detail] });
-const trigger = gridOf(0).children[0], drawer = api.drawer();
+const detail = tb('detail', { labels: {}, mode: 'headless', deliverable_url: 'https://example.invalid/pr' });
+api.renderChambers({ bees: [detail, tb('another')] });
+const [trigger, other] = gridOf(0).children, drawer = api.drawer();
 const key = (target, key, shiftKey = false) => {
   let prevented = false;
   target.onkeydown({ key, shiftKey, preventDefault: () => { prevented = true; } });
@@ -1179,6 +1179,14 @@ const key = (target, key, shiftKey = false) => {
 };
 assert.strictEqual(trigger.getAttribute('role'), 'button');
 assert.strictEqual(trigger.getAttribute('aria-label'), 'bee-detail');
+const status = trigger.firstChild.lastChild.lastChild;
+assert.ok(status.id, 'the visible status needs an ID');
+assert.strictEqual(trigger.getAttribute('aria-describedby'), status.id);
+assert.notStrictEqual(other.getAttribute('aria-describedby'), status.id);
+assert.strictEqual(status.textContent, 'working · headless');
+api.renderChambers({ bees: [{ ...detail, mode: 'interactive' }, tb('another')] });
+assert.strictEqual(trigger.getAttribute('aria-describedby'), status.id);
+assert.strictEqual(status.textContent, 'working · interactive');
 assert.strictEqual(trigger.tabIndex, 0);
 trigger.focus();
 assert.ok(key(trigger, ' '), 'Space must prevent scrolling');

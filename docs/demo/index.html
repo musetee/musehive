@@ -996,6 +996,7 @@ function renderModelPool(d) {
 
 const chamberEls = new Map();   // zone -> {sec, h3, grid, cnt, more}; sections stay mounted
 const beeEls = new Map();       // b.id -> {card, zone}; live cards keep their node
+let nextBeeStatusId = 0;
 let lastData = null;
 let restingExpanded = false;     // user's choice survives the 3 s polls
 const RESTING_CAP = 4;
@@ -1046,6 +1047,8 @@ function beeCard(b, zone) {
   card.setAttribute('data-focus-key', 'bee:' + (b.id || ''));
   card._p = { name: $('h3'), badges: $('div'), status: $('div', 'bee-status'),
               model: $('span', 'model'), state: $('span', 'state') };
+  card._p.status.id = 'bee-card-status-' + (++nextBeeStatusId);
+  card.setAttribute('aria-describedby', card._p.status.id);
   info.append(card._p.name, card._p.badges, card._p.status);
   card._deco = bee();
   top.append(card._deco.svg, info);
