@@ -41,7 +41,7 @@ PRIVATE_PATTERNS = (
 # Everything /api/hive's payload may carry - anything else in DEMO_JSON is suspect.
 DEMO_KEYS = {"version", "etag", "mode", "observed_at", "collecting", "needs_you",
              "bees", "gate", "quota", "config", "plugins", "coverage", "sources",
-             "boards", "model_pool", "task_status"}
+             "boards", "projects", "todo", "model_pool", "task_status"}
 DEMO_JSON_RE = re.compile(r"const DEMO_JSON = (\{.*?\});</script>", re.S)
 
 

@@ -92,6 +92,36 @@ pre { background:var(--code); color:var(--green); border-radius:6px; padding:12p
 .ny-link { font:inherit; font-size:12px; font-weight:600; border:1px solid #554420; border-radius:7px; padding:9px 14px; color:#e8c98a; text-decoration:none; white-space:nowrap; }
 .ny-link:hover { filter:brightness(1.25); } .ny-link:focus-visible { outline:2px solid var(--amber); outline-offset:3px; }
 .ny-gate { font:600 9px ui-monospace,SFMono-Regular,Consolas,monospace; border:1px solid #554420; border-radius:4px; padding:3px 7px; color:#e8c98a; letter-spacing:.5px; white-space:nowrap; }
+.proj-panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:16px; }
+.proj-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+.proj-title-row { display:flex; align-items:baseline; gap:8px; min-width:0; }
+.proj-head h3 { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--sub); margin:0; font-weight:500; }
+.proj-head .cnt { color:var(--sub); font-size:11px; }
+.proj-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.proj-manage { font:10px ui-monospace,SFMono-Regular,Consolas,monospace; text-decoration:none; border:1px solid var(--line); border-radius:5px; padding:4px 8px; color:var(--sub); white-space:nowrap; }
+.proj-manage:hover { color:var(--text); border-color:var(--sub); } .proj-manage:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.todo-link { font:600 11px ui-monospace,SFMono-Regular,Consolas,monospace; text-decoration:none; border:1px solid var(--line); border-radius:6px; padding:5px 10px; color:var(--text); background:var(--code); white-space:nowrap; }
+.todo-link.has-items { border-color:#554420; color:#e8c98a; background:#221b0f; }
+.todo-link:hover { filter:brightness(1.18); } .todo-link:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.proj-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:12px; }
+.proj-card { border:1px solid var(--line); background:var(--code); border-radius:8px; padding:10px 12px; min-width:0; display:flex; flex-direction:column; gap:6px; }
+.proj-card.st-review { border-color:#4d3f20; } .proj-card.st-blocked { border-color:#5d3430; } .proj-card.st-paused { opacity:.74; }
+.proj-card-top { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; }
+.proj-name-wrap { display:flex; align-items:center; gap:7px; min-width:0; flex:1; }
+.proj-dot { width:8px; height:8px; border-radius:50%; flex:none; background:var(--green); }
+.st-review .proj-dot { background:var(--amber); } .st-blocked .proj-dot { background:#e07a6a; }
+.st-done .proj-dot { background:var(--accent); } .st-paused .proj-dot { background:#788475; }
+.proj-name { font-weight:600; font-size:13px; color:var(--text); text-decoration:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+a.proj-name:hover { color:var(--accent); } a.proj-name:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:3px; }
+.proj-meta { display:flex; align-items:center; gap:6px; flex:none; font:10px ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--sub); white-space:nowrap; }
+.proj-st { border:1px solid var(--line); border-radius:4px; padding:1px 6px; font-size:9px; letter-spacing:.3px; }
+.st-active .proj-st { color:var(--green); border-color:#40533a; }
+.st-review .proj-st { color:#e8c98a; border-color:#554420; }
+.st-blocked .proj-st { color:#f0a398; border-color:#5d3430; }
+.st-done .proj-st { color:var(--accent); border-color:#3a452f; }
+.proj-summary { color:#d6dcd3; font-size:12px; line-height:1.45; overflow-wrap:anywhere; }
+.proj-err { color:var(--amber); font-size:11px; margin-top:10px; }
+.proj-empty { color:var(--sub); font-size:11px; margin-top:10px; }
 .telemetry { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:28px; }
 .tcard { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; min-width:0; }
 .tcard h3 { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--sub); margin:0 0 10px; font-weight:500; }
@@ -187,7 +217,7 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
   .ny-card { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; overflow-wrap:anywhere; }
   .ny-card > :first-child { justify-self:start; white-space:normal; }
   .ny-card > div { grid-column:1 / -1; grid-row:2; }
-  .ny-meta { white-space:normal; } .fuel-row { grid-template-columns:70px 1fr; } .drawer { width:min(340px,96vw); }
+  .ny-meta { white-space:normal; } .proj-grid { grid-template-columns:1fr; } .fuel-row { grid-template-columns:70px 1fr; } .drawer { width:min(340px,96vw); }
   .head { flex-wrap:wrap; } .act { margin-left:36px; } .txt { flex-basis:calc(100% - 40px); } .cmd { flex-wrap:wrap; } .cmd code { flex-basis:100%; }
   .member-top { min-height:108px; } footer { font-size:9px; } }
 </style>
@@ -221,6 +251,7 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
   <div id="main"></div>
   </section>
   <section id="swarm-view" aria-label="Living pixel-bee hive cockpit" hidden>
+    <section class="proj-panel" id="projects-panel" aria-label="Project status" hidden></section>
     <div class="dock dock-calm" id="needs-dock" role="status">Reading hive…</div>
     <div class="telemetry">
       <div class="tcard"><h3 id="pulse-h3">Load &amp; IO · Gate</h3><div id="pulse-body"><div class="fuel-note">collecting…</div></div></div>
@@ -292,6 +323,12 @@ const I18N = {
     tag_demo: 'Demo', tag_local: 'Local', need_fallback: 'Needs you',
     gate_board: g => 'Board · gate ' + (g || 'unset'), tag_todo: 'To-do',
     open_github: 'Open GitHub ↗',
+    proj_h3: 'Project status', todo_h3: 'Boss to-do',
+    proj_empty: 'No projects listed yet', proj_err: '! Failed to read project status',
+    proj_stale: 'stale', proj_manage: 'Edit on GitHub ↗',
+    todo_link: n => n > 0 ? `Boss to-do (${n}) ↗` : 'Boss to-do ↗',
+    proj_st_active: 'Active', proj_st_review: 'Review', proj_st_blocked: 'Blocked',
+    proj_st_done: 'Done', proj_st_paused: 'Paused',
     cpu_load: 'CPU load', io_pressure: 'IO pressure', gate_ok: 'PASS', gate_wait: 'THROTTLE',
     gate_ok_reason: 'Both within limits', unreadable: 'unreadable',
     no_reading: 'No reading', unknown: 'unknown', quota_off: 'swarm-quota not connected',
@@ -376,6 +413,12 @@ const I18N = {
     tag_demo: '演示', tag_local: '本机', need_fallback: '等你',
     gate_board: g => '看板 · 硬闸 ' + (g || '未标闸'), tag_todo: '待办',
     open_github: '打开 GitHub ↗',
+    proj_h3: '项目状态 · Projects', todo_h3: '老板待办 · Boss to-do',
+    proj_empty: '暂无项目状态', proj_err: '! 项目状态读取失败',
+    proj_stale: '旧数据', proj_manage: '编辑状态 ↗',
+    todo_link: n => n > 0 ? `老板待办 (${n}) ↗` : '老板待办 ↗',
+    proj_st_active: '推进中', proj_st_review: '待拍板', proj_st_blocked: '阻塞',
+    proj_st_done: '已完成', proj_st_paused: '暂停',
     cpu_load: 'CPU 负载', io_pressure: 'IO 压力', gate_ok: '放行', gate_wait: '限流',
     gate_ok_reason: '两项都在上限内', unreadable: '读不了',
     no_reading: '无读数', unknown: '未知', quota_off: 'swarm-quota 未接入',
@@ -452,6 +495,7 @@ const BACKEND_EN = {
   '蜂后会话未在本机运行或已离开': 'Queen session is not running locally or has left',
   '看板未接入（未配置 ~/.config/swarm-hive/boards 或 SWARM_HIVE_BOARDS）': 'Boards not connected (~/.config/swarm-hive/boards or SWARM_HIVE_BOARDS unset)',
   '看板不可达（保留上次结果或请检查 gh/网络）': 'Boards unreachable (keeping last snapshot; check gh/network)',
+  '项目状态读取失败（请检查 gh/网络）': 'Failed to read project status (check gh/network)',
   '看板未接入（找不到 board_fold.py）': 'Boards not connected (board_fold.py not found)',
   '部分看板不可达': 'Some boards unreachable', '看板采集中': 'Collecting boards',
   'herdr / my-rules 未接入': 'herdr / my-rules not connected',
@@ -727,7 +771,7 @@ async function pollHive(force) {
 
 function renderHive(d) {
   document.getElementById('hive-mode').textContent = d.mode === 'demo' ? t('mode_demo') : t('mode_live');
-  renderDock(d); renderPulse(d.gate); renderFuel(d.quota); renderModelPool(d);
+  renderProjects(d); renderDock(d); renderPulse(d.gate); renderFuel(d.quota); renderModelPool(d);
   lastData = d; renderBoards(d); renderChambers(d); renderSecondary(d);
   const c = d.coverage || {}, bits = [];
   bits.push(c.panes && c.panes.connected ? t('cov_panes_on') : t('cov_panes_off'));
@@ -804,6 +848,84 @@ function restoreFocus(root, key, preventScroll = true) {
     return true;
   }
   return false;
+}
+
+const PROJ_STATES = new Set(['active', 'review', 'blocked', 'done', 'paused']);
+function renderProjects(d) {
+  const panel = document.getElementById('projects-panel');
+  const proj = d.projects || {}, todo = d.todo || {};
+  const hasProj = proj.status === 'ok' || proj.status === 'error';
+  const todoUrl = todo.status === 'ok' && typeof todo.url === 'string' && /^https?:\/\//.test(todo.url)
+    ? todo.url : null;
+  const todoCount = typeof todo.count === 'number' && Number.isFinite(todo.count) && todo.count >= 0
+    ? Math.floor(todo.count) : 0;
+  if (!hasProj && !todoUrl) {
+    if (!sectionChanged('projects', 'hidden')) return;
+    panel.hidden = true;
+    panel.replaceChildren();
+    return;
+  }
+  const items = mpList(proj.projects);
+  const issueUrl = hasProj && typeof proj.issue_url === 'string' && /^https?:\/\//.test(proj.issue_url)
+    ? proj.issue_url : null;
+  const sig = JSON.stringify({
+    lang: LANG, hasProj, status: proj.status || '', stale: !!proj.stale,
+    reason: proj.reason || '', issueUrl, todoUrl, todoCount,
+    items: items.map(p => [p.id, p.name, p.state, p.summary, p.updated_at, p.url]),
+  });
+  if (!sectionChanged('projects', sig)) return;
+  const head = $('div', 'proj-head'), titleRow = $('div', 'proj-title-row'), actions = $('div', 'proj-actions');
+  if (panel.setAttribute) panel.setAttribute('aria-label', hasProj ? t('proj_h3') : t('todo_h3'));
+  titleRow.append($('h3', '', hasProj ? t('proj_h3') : t('todo_h3')));
+  if (hasProj && proj.status === 'ok') titleRow.append($('span', 'cnt', String(items.length)));
+  if (hasProj && proj.stale) titleRow.append($('span', 'pill', t('proj_stale')));
+  const seen = new Map();
+  if (issueUrl) {
+    const m = $('a', 'proj-manage', t('proj_manage'));
+    m.href = issueUrl; m.target = '_blank'; m.rel = 'noopener noreferrer';
+    setFocusKey(seen, m, 'proj-hdr:issue');
+    actions.append(m);
+  }
+  if (todoUrl) {
+    const tl = $('a', 'todo-link' + (todoCount > 0 ? ' has-items' : ''), t('todo_link', todoCount));
+    tl.href = todoUrl; tl.target = '_blank'; tl.rel = 'noopener noreferrer';
+    setFocusKey(seen, tl, 'proj-hdr:todo');
+    actions.append(tl);
+  }
+  head.append(titleRow, actions);
+  const nodes = [head];
+  if (hasProj) {
+    if (proj.status === 'error') {
+      nodes.push($('div', 'proj-err', t('proj_err') + (proj.reason ? ' · ' + trData(proj.reason) : '')));
+    } else if (!items.length) {
+      nodes.push($('div', 'proj-empty', t('proj_empty')));
+    } else {
+      const grid = $('div', 'proj-grid');
+      items.forEach((p, i) => {
+        const st = PROJ_STATES.has(p.state) ? p.state : 'active';
+        const card = $('article', 'proj-card st-' + st);
+        const top = $('div', 'proj-card-top'), nw = $('div', 'proj-name-wrap'), meta = $('div', 'proj-meta');
+        nw.append($('span', 'proj-dot'));
+        const hasUrl = typeof p.url === 'string' && /^https?:\/\//.test(p.url);
+        if (hasUrl) {
+          const a = $('a', 'proj-name', (trData(p.name) || '?') + ' ↗');
+          a.href = p.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+          setFocusKey(seen, a, 'proj-item:' + (p.id || i));
+          nw.append(a);
+        } else {
+          nw.append($('span', 'proj-name', trData(p.name) || '?'));
+        }
+        meta.append($('span', 'proj-st', t('proj_st_' + st)));
+        if (p.updated_at) meta.append($('span', 'proj-day', p.updated_at));
+        top.append(nw, meta);
+        card.append(top, $('div', 'proj-summary', trData(p.summary || '')));
+        grid.append(card);
+      });
+      nodes.push(grid);
+    }
+  }
+  panel.hidden = false;
+  withFocus(panel, () => panel.replaceChildren(...nodes));
 }
 
 function renderDock(d) {

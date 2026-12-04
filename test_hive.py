@@ -966,7 +966,7 @@ global.document = {
   createTextNode: t => ({ textContent: String(t) }),
   addEventListener() {}, body: _body, activeElement: _body, visibilityState: 'visible',
 };
-for (const id of ['chambers', 'board-strip'])
+for (const id of ['projects-panel', 'chambers', 'board-strip'])
   document.getElementById('swarm-view').append(document.getElementById(id));
 try { global.navigator = {}; } catch {}      // read-only in newer node; copy() is unused
 global.requestAnimationFrame = f => f();
@@ -976,10 +976,11 @@ for (const g of ['recheck', 'summary', 'main', 'bar', 'done']) global[g] = el('d
 let responder = async () => { throw new Error('fetch stub not set'); };
 global.fetch = (...a) => responder(...a);
 const api = new Function(src + `; return {
-  renderDock, calmDockText, renderSecondary, expandPlugin, collapsePlugin,
+  renderProjects, renderDock, calmDockText, renderSecondary, expandPlugin, collapsePlugin,
   pluginDetails, setPayload: v => { lastPayload = v; }, pollHive, hive,
   renderBoards, renderHive, renderChambers,
   setLang, getLang, trData, openDrawer, openBlockDrawer, closeDrawer, view,
+  projectsPanel: () => document.getElementById('projects-panel'),
   dock: () => document.getElementById('needs-dock'),
   boardStrip: () => document.getElementById('board-strip'),
   chambers: () => document.getElementById('chambers'),
@@ -1289,12 +1290,18 @@ console.log('drawer keyboard checks passed');
   api.setPayload(demo);
   api.renderHive(demo);
   const cjk = /[\u4e00-\u9fff]/;
-  const checkIds = ['needs-dock', 'pulse-body', 'fuel-body', 'model-pool-body',
+  const checkIds = ['projects-panel', 'needs-dock', 'pulse-body', 'fuel-body', 'model-pool-body',
     'board-strip', 'chambers', 'secondary-body', 'coverage-note', 'hive-mode',
     'breadcrumb', 'page-title', 'page-lead', 'footer-note', 'hive-h2-txt'];
   for (const id of checkIds) {
     const txt = (ids[id] && ids[id].textContent) || '';
     assert.ok(!cjk.test(txt), `EN demo leaked CJK in #${id}: ${txt}`);
+  }
+  if (demo.projects && demo.projects.status === 'ok') {
+    assert.match(api.projectsPanel().textContent, /Project status/);
+  }
+  if (demo.todo && demo.todo.status === 'ok' && demo.todo.url) {
+    assert.match(api.projectsPanel().textContent, /Boss to-do/);
   }
   assert.match(api.dock().textContent, /bees need you/);
   assert.match(api.chambers().textContent, /Working/);
@@ -1312,6 +1319,12 @@ console.log('drawer keyboard checks passed');
     }
   }
   api.setLang('zh');
+  if (demo.projects && demo.projects.status === 'ok') {
+    assert.match(api.projectsPanel().textContent, /项目状态/);
+  }
+  if (demo.todo && demo.todo.status === 'ok' && demo.todo.url) {
+    assert.match(api.projectsPanel().textContent, /老板待办/);
+  }
   assert.match(api.dock().textContent, /只蜜蜂等你/);
   assert.match(api.chambers().textContent, /工作中/);
   assert.match(api.drawer().textContent, /✕ 关闭/);
@@ -1344,6 +1357,16 @@ console.log('drawer keyboard checks passed');
                  url: 'https://claude.ai/settings/usage' }],
       unused: [],
     },
+    projects: over.projects || {
+      status: 'ok', configured: true, source: 'issue',
+      issue_url: 'https://example.invalid/overview/1',
+      projects: [
+        { id: 'alpha', name: 'Alpha', state: 'active', summary: 'Running fine',
+          updated_at: '2026-12-04', url: 'https://example.invalid/p/alpha' },
+      ],
+    },
+    todo: over.todo || { status: 'ok', configured: true, count: 2,
+      url: 'https://example.invalid/todo/183' },
     needs_you: over.needs_you || [
       { id: 'bn-f1', source: 'board', board: 'acme/swarm#7', block_key: '3',
         title: 'Block 3', gate: 'merge', reason: 'Needs decision',
@@ -1372,24 +1395,28 @@ console.log('drawer keyboard checks passed');
   responder = async () => ({ ok: true, status: 200, json: async () => nextResp });
   await api.pollHive();
 
+  const projEl = api.projectsPanel();
   const dockEl = api.dock();
   const mpBody = document.getElementById('model-pool-body');
   const boardEl = api.boardStrip();
   const secEl = api.secondary();
+  const rcProj = countReplace(projEl);
   const rcDock = countReplace(dockEl);
   const rcMp = countReplace(mpBody);
   const rcBoard = countReplace(boardEl);
   const rcSec = countReplace(secEl);
 
+  const todoLink = findAll(projEl, n => hasCls(n, 'todo-link'))[0];
   const nyLink = findAll(dockEl, n => hasCls(n, 'ny-link'))[0];
   const mpOpen = findAll(mpBody, n => hasCls(n, 'mp-open'))[0];
   const bpill = findAll(boardEl, n => hasCls(n, 'bpill'))[1];
   const plugBtn = findAll(secEl, n => n.tag === 'button')[0];
-  assert.ok(nyLink && mpOpen && bpill && plugBtn, 'all interactive targets must render');
+  assert.ok(todoLink && nyLink && mpOpen && bpill && plugBtn, 'all interactive targets must render');
 
   // Poll 200 where only gate.load/io_avg10 changed: unchanged sections must not rebuild,
   // and focus must stay on the exact same DOM node.
   for (const [label, target, loadVal] of [
+    ['.todo-link', todoLink, 1.5],
     ['.ny-link', nyLink, 1.8],
     ['.mp-open', mpOpen, 2.1],
     ['.bpill', bpill, 2.4],
@@ -1402,6 +1429,7 @@ console.log('drawer keyboard checks passed');
     assert.strictEqual(document.activeElement, target,
       label + ' must keep focus across a 200 poll when its section did not change');
   }
+  assert.strictEqual(rcProj.get(), 0, 'renderProjects must not rebuild when projects/todo are unchanged');
   assert.strictEqual(rcDock.get(), 0, 'renderDock must not rebuild when needs_you is unchanged');
   assert.strictEqual(rcMp.get(), 0, 'renderModelPool must not rebuild when model_pool/quota state is unchanged');
   assert.strictEqual(rcBoard.get(), 0, 'renderBoards must not rebuild when boards are unchanged');
