@@ -897,12 +897,19 @@ HIVE_UI_HARNESS = r"""'use strict';
 // Minimal DOM + fetch stubs so index.html's <script> runs under plain node.
 const fs = require('fs'), assert = require('assert');
 const src = fs.readFileSync(process.argv[2], 'utf8').split('<script>')[1].split('</script>')[0];
+function _detachedFocus(node) {
+  for (let n = global.document && global.document.activeElement; n; n = n.parent)
+    if (n === node) { global.document.activeElement = global.document.body; return; }
+}
 function el(tag) {
   const e = {
     tag, children: [], attrs: {}, hidden: false, disabled: false, _text: '', parent: null,
     style: { setProperty() {} },
     set className(v) { this._cls = v; }, get className() { return this._cls || ''; },
-    set textContent(v) { this._text = v == null ? '' : String(v); this.children = []; },
+    set textContent(v) {
+      for (const c of this.children) _detachedFocus(c);
+      this._text = v == null ? '' : String(v); this.children = [];
+    },
     get textContent() {
       return this.children.length
         ? this.children.map(c => (c && c.textContent) || '').join('') : this._text;
@@ -922,24 +929,30 @@ function el(tag) {
       e.children.splice(i < 0 ? e.children.length : i, 0, kid);
     },
     replaceChildren(...kids) {
-      for (const c of e.children) if (c && typeof c === 'object') c.parent = null;
+      for (const c of e.children) {
+        if (c && typeof c === 'object') { _detachedFocus(c); c.parent = null; }
+      }
       e.children = []; e.append(...kids);
     },
     remove() {
+      _detachedFocus(e);
       if (e.parent) e.parent.children.splice(e.parent.children.indexOf(e), 1);
       e.parent = null;
     },
     setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
+    focus() { if (!this.disabled) global.document.activeElement = e; },
     addEventListener() {},
   };
   return e;
 }
 const ids = {};
+const _body = el('body');
 global.document = {
   createElement: el,
   getElementById: id => (ids[id] = ids[id] || el('div')),
   createTextNode: t => ({ textContent: String(t) }),
-  addEventListener() {}, body: el('body'), visibilityState: 'visible',
+  addEventListener() {}, body: _body, activeElement: _body, visibilityState: 'visible',
 };
 try { global.navigator = {}; } catch {}      // read-only in newer node; copy() is unused
 global.requestAnimationFrame = f => f();
@@ -1230,6 +1243,190 @@ console.log('chamber checks passed');
   assert.ok(!cjk.test(api.drawer().textContent), 'switching back to EN clears open drawer CJK');
   api.closeDrawer();
   console.log('i18n checks passed');
+
+  // Focus survival & unchanged-section skip across 200 polls (e.g. gate load/IO ticks).
+  const findAll = (root, pred, out = []) => {
+    if (!root || typeof root !== 'object') return out;
+    if (pred(root)) out.push(root);
+    for (const c of root.children || []) findAll(c, pred, out);
+    return out;
+  };
+  const hasCls = (n, cls) => typeof n.className === 'string' && n.className.split(/\s+/).includes(cls);
+  const fullPayload = (over = {}) => ({
+    mode: 'live',
+    etag: over.etag || '"f1"',
+    collecting: [],
+    gate: { load: 1.2, limit: 8, io_avg10: 0.5, io_max: 30, verdict: 'ok', ...(over.gate || {}) },
+    quota: over.quota || {
+      status: 'ok',
+      vendors: [{ vendor: 'claude', status: 'ok', windows: [{ name: '5h', pct: 80, remaining_text: '80%' }] }],
+    },
+    model_pool: over.model_pool || {
+      status: 'ok', source: 'builtin', floors: { r5h: 5, r7d: 5 },
+      active: [{ id: 'claude_main', label: 'Claude', vendor: 'claude', family: 'claude',
+                 model: 'claude-opus', roles: ['worker'], enabled: true,
+                 url: 'https://claude.ai/settings/usage' }],
+      unused: [],
+    },
+    needs_you: over.needs_you || [
+      { id: 'bn-f1', source: 'board', board: 'acme/swarm#7', block_key: '3',
+        title: 'Block 3', gate: 'merge', reason: 'Needs decision',
+        url: 'https://example.invalid/c/3', observed_at: '2026-12-04T08:00:00Z' },
+    ],
+    boards: over.boards || [
+      { board: 'acme/swarm#7', url: 'https://example.invalid/b/7', title: 'Sprint board',
+        status: 'ok', reason: '', summary: { total: 2, done: 1 }, blocks: [
+          { key: '1', state: 'done', generation: 1 },
+          { key: '2', state: 'blocked', generation: 1, blocked_gate: 'merge' },
+        ] },
+    ],
+    bees: [],
+    config: { status: 'ok', sections: [] },
+    plugins: over.plugins || [{ id: 'extra', title: 'P', status: 'ok', observed_at: 't', section_count: 1 }],
+    coverage: bothOk.coverage,
+    sources: bothOk.sources,
+  });
+  const countReplace = node => {
+    let n = 0;
+    const orig = node.replaceChildren.bind(node);
+    node.replaceChildren = (...a) => { n++; return orig(...a); };
+    return { get: () => n };
+  };
+  let nextResp = fullPayload({ etag: '"f1"' });
+  responder = async () => ({ ok: true, status: 200, json: async () => nextResp });
+  await api.pollHive();
+
+  const dockEl = api.dock();
+  const mpBody = document.getElementById('model-pool-body');
+  const boardEl = api.boardStrip();
+  const secEl = api.secondary();
+  const rcDock = countReplace(dockEl);
+  const rcMp = countReplace(mpBody);
+  const rcBoard = countReplace(boardEl);
+  const rcSec = countReplace(secEl);
+
+  const nyLink = findAll(dockEl, n => hasCls(n, 'ny-link'))[0];
+  const mpOpen = findAll(mpBody, n => hasCls(n, 'mp-open'))[0];
+  const bpill = findAll(boardEl, n => hasCls(n, 'bpill'))[1];
+  const plugBtn = findAll(secEl, n => n.tag === 'button')[0];
+  assert.ok(nyLink && mpOpen && bpill && plugBtn, 'all interactive targets must render');
+
+  // Poll 200 where only gate.load/io_avg10 changed: unchanged sections must not rebuild,
+  // and focus must stay on the exact same DOM node.
+  for (const [label, target, loadVal] of [
+    ['.ny-link', nyLink, 1.8],
+    ['.mp-open', mpOpen, 2.1],
+    ['.bpill', bpill, 2.4],
+    ['secondary plugin button', plugBtn, 2.7],
+  ]) {
+    target.focus();
+    assert.strictEqual(document.activeElement, target);
+    nextResp = fullPayload({ etag: '"f-' + loadVal + '"', gate: { load: loadVal, io_avg10: 1.2 } });
+    await api.pollHive();
+    assert.strictEqual(document.activeElement, target,
+      label + ' must keep focus across a 200 poll when its section did not change');
+  }
+  assert.strictEqual(rcDock.get(), 0, 'renderDock must not rebuild when needs_you is unchanged');
+  assert.strictEqual(rcMp.get(), 0, 'renderModelPool must not rebuild when model_pool/quota state is unchanged');
+  assert.strictEqual(rcBoard.get(), 0, 'renderBoards must not rebuild when boards are unchanged');
+  assert.strictEqual(rcSec.get(), 0, 'renderSecondary must not rebuild when config/plugins are unchanged');
+
+  // When a section DOES change, it re-renders and restores focus to the matching control.
+  bpill.focus();
+  nextResp = fullPayload({
+    etag: '"f-board-chg"',
+    boards: [{ board: 'acme/swarm#7', url: 'https://example.invalid/b/7', title: 'Sprint board',
+      status: 'ok', reason: '', summary: { total: 2, done: 2 }, blocks: [
+        { key: '1', state: 'done', generation: 1 },
+        { key: '2', state: 'working', generation: 2 },
+      ] }],
+  });
+  await api.pollHive();
+  assert.strictEqual(rcBoard.get(), 1, 'renderBoards must rebuild when boards change');
+  assert.notStrictEqual(document.activeElement, document.body, 'focus must not drop to body when board updates');
+  assert.match(document.activeElement.textContent, /s2/, 'focus must stay on block s2 pill');
+
+  const mpOpenNow = findAll(mpBody, n => hasCls(n, 'mp-open'))[0];
+  mpOpenNow.focus();
+  nextResp = fullPayload({
+    etag: '"f-mp-chg"',
+    quota: { status: 'ok', vendors: [{ vendor: 'claude', status: 'ok',
+      windows: [{ name: '5h', pct: 45, remaining_text: '45%' }] }] },
+  });
+  await api.pollHive();
+  assert.strictEqual(rcMp.get(), 1, 'renderModelPool must rebuild when pool quota state changes');
+  assert.notStrictEqual(document.activeElement, document.body, 'focus must not drop to body when model pool updates');
+  assert.ok(hasCls(document.activeElement, 'mp-open'), 'focus must stay on .mp-open link');
+
+  const nyLinkNow = findAll(dockEl, n => hasCls(n, 'ny-link'))[0];
+  nyLinkNow.focus();
+  nextResp = fullPayload({
+    etag: '"f-ny-chg"',
+    needs_you: [
+      { id: 'bn-f1', source: 'board', board: 'acme/swarm#7', block_key: '3',
+        title: 'Block 3', gate: 'merge', reason: 'Needs decision',
+        url: 'https://example.invalid/c/3', observed_at: '2026-12-04T08:00:05Z' },
+    ],
+  });
+  await api.pollHive();
+  assert.strictEqual(rcDock.get(), 1, 'renderDock must rebuild when needs_you changes');
+  assert.notStrictEqual(document.activeElement, document.body, 'focus must not drop to body when dock updates');
+  assert.ok(hasCls(document.activeElement, 'ny-link'), 'focus must stay on .ny-link');
+
+  // Duplicate slot keys on a board or duplicate/truncated model pool ids must keep focus on the 2nd item.
+  nextResp = fullPayload({
+    etag: '"f-dup1"',
+    boards: [{ board: 'acme/swarm#7', url: 'https://example.invalid/b/7', title: 'Sprint board',
+      status: 'ok', reason: '', summary: { total: 2, done: 1 }, blocks: [
+        { key: '3', state: 'done', title: 'Old slot 3', generation: 1 },
+        { key: '3', state: 'working', title: 'New slot 3', generation: 2 },
+      ] }],
+    model_pool: {
+      status: 'ok', source: 'builtin', floors: { r5h: 5, r7d: 5 },
+      active: [
+        { id: 'same_truncated_id', label: 'Pool A', vendor: 'claude', family: 'claude',
+          model: 'm1', roles: ['worker'], enabled: true, url: 'https://example.invalid/a' },
+        { id: 'same_truncated_id', label: 'Pool B', vendor: 'claude', family: 'claude',
+          model: 'm2', roles: ['scout'], enabled: true, url: 'https://example.invalid/b' },
+      ],
+      unused: [],
+    },
+  });
+  await api.pollHive();
+  const dupPills = findAll(boardEl, n => hasCls(n, 'bpill'));
+  dupPills[1].focus();
+  nextResp = fullPayload({
+    etag: '"f-dup2"',
+    boards: [{ board: 'acme/swarm#7', url: 'https://example.invalid/b/7', title: 'Sprint board',
+      status: 'ok', reason: '', summary: { total: 2, done: 1 }, blocks: [
+        { key: '3', state: 'done', title: 'Old slot 3', generation: 1 },
+        { key: '3', state: 'delivered', title: 'New slot 3', generation: 2 },
+      ] }],
+    model_pool: nextResp.model_pool,
+  });
+  await api.pollHive();
+  assert.match(document.activeElement.title, /New slot 3/, 'duplicate board slot keys must keep focus on 2nd pill');
+
+  const dupPools = findAll(mpBody, n => hasCls(n, 'mp-open'));
+  dupPools[1].focus();
+  nextResp = fullPayload({
+    etag: '"f-dup3"',
+    boards: nextResp.boards,
+    model_pool: nextResp.model_pool,
+    quota: { status: 'ok', vendors: [{ vendor: 'claude', status: 'ok',
+      windows: [{ name: '5h', pct: 30, remaining_text: '30%' }] }] },
+  });
+  await api.pollHive();
+  assert.strictEqual(document.activeElement.href, 'https://example.invalid/b',
+    'duplicate model pool ids must keep focus on 2nd link');
+
+  // Language switch must still re-render cached sections in the new language.
+  api.setLang('zh');
+  assert.match(dockEl.textContent, /打开 GitHub ↗/);
+  api.setLang('en');
+  assert.match(dockEl.textContent, /Open GitHub ↗/);
+
+  console.log('focus checks passed');
 })().catch(e => { console.error(e); process.exit(1); });
 """
 
@@ -1263,6 +1460,9 @@ class HiveUiTest(unittest.TestCase):
 
     def test_i18n_en_default_and_demo_zero_cjk(self):
         self.run_ui("i18n checks passed")
+
+    def test_focus_and_unchanged_sections_survive_poll(self):
+        self.run_ui("focus checks passed")
 
 
 if __name__ == "__main__":
