@@ -30,6 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import swarm
 
@@ -137,9 +138,17 @@ def _int_or_none(v):
 
 
 def http_url(value):
-    """A click-safe link: only absolute http(s) passes; anything else is dropped."""
+    """A click-safe link: only absolute http(s) without embedded credentials passes."""
     v = str(value or "").strip()
-    return v if v.startswith(("https://", "http://")) else None
+    if not v.startswith(("https://", "http://")):
+        return None
+    try:
+        u = urlsplit(v)
+    except ValueError:
+        return None
+    if not u.hostname or u.username is not None or u.password is not None or "@" in u.netloc:
+        return None
+    return v
 
 
 def worker_label(worker):
@@ -818,18 +827,90 @@ def collect_boards(ctx):
 
 
 def collect_todo(ctx):
-    """Optional boss queue via `scripts/boss_todo.py list --hive-json` (read-only).
-    Script deleted or issue not configured: a clean unavailable, never an error."""
+    """Optional boss queue link via `scripts/boss_todo.py list --hive-json` (read-only).
+    Returns a compact count + GitHub issue URL so the cockpit links straight to
+    GitHub instead of duplicating every to-do line in the Needs-You dock."""
+    idle = {"status": "unavailable", "configured": False, "count": 0, "url": None}
     script = ctx.get("todo_script")
     if not script or not Path(str(script)).is_file():
-        return {"status": "unavailable", "needs_you": []}
+        return idle
     data = json.loads(ctx["run"]([sys.executable, str(script), "list", "--hive-json"],
                                  timeout=BOARD_TIMEOUT))
     if not isinstance(data, dict) or data.get("status") != "ok":
-        return {"status": "unavailable", "needs_you": []}
-    return {"status": "ok", "needs_you": [
-        {**clean_board_need(n), "source": "todo"}
-        for n in (data.get("needs_you") or [])[:12] if isinstance(n, dict)]}
+        return idle
+    raw_count = data.get("count")
+    if isinstance(raw_count, int) and not isinstance(raw_count, bool) and raw_count >= 0:
+        count = raw_count
+    else:
+        count = len([n for n in (data.get("needs_you") or []) if isinstance(n, dict)])
+    return {"status": "ok", "configured": bool(data.get("configured", True)),
+            "count": count, "url": http_url(data.get("url"))}
+
+
+def _demo_todo(ctx):
+    """Clearly fake GitHub boss to-do link when optional boss_todo.py is present."""
+    if not BUILTIN_QUOTA.with_name("boss_todo.py").is_file():
+        return {"status": "unavailable", "configured": False, "count": 0, "url": None}
+    return {"status": "ok", "configured": True, "count": 3,
+            "url": "https://example.invalid/demo/todo/issues/1"}
+
+
+PROJECT_STATES = ("active", "review", "blocked", "done", "paused")
+PROJECT_SOURCES = ("issue", "demo")
+MAX_PROJECTS = 24
+
+
+def _project_id(name):
+    """Derive a public, leak-free slug solely from the already-scrubbed name."""
+    s = re.sub(r"[\s/_·:]+", "-", name.lower())
+    s = re.sub(r"[^\w-]+", "", s, flags=re.UNICODE)
+    s = re.sub(r"-{2,}", "-", s).strip("-")[:48]
+    return s or ("p-" + hashlib.sha256(name.encode("utf-8")).hexdigest()[:10])
+
+
+def clean_project(raw):
+    """One allowlisted project-status entry; non-http(s) links are dropped."""
+    state = str(raw.get("state") or "active").strip().lower()
+    if state not in PROJECT_STATES:
+        state = "active"
+    name = one_line(scrub_home(raw.get("name")), 48)
+    summary = one_line(scrub_home(raw.get("summary")), 200)
+    if not name or not summary:
+        return None
+    pid = _project_id(name)
+    updated = one_line(raw.get("updated_at"), 16)
+    return {"id": pid, "name": name, "state": state, "summary": summary,
+            "updated_at": updated, "url": http_url(raw.get("url"))}
+
+
+def collect_projects(ctx):
+    """Optional project-status strip via `scripts/project_status.py list --hive-json`
+    (read-only). Script deleted or issue unconfigured: unavailable, never an error."""
+    idle = {"status": "unavailable", "configured": False, "projects": []}
+    script = ctx.get("projects_script")
+    if not script or not Path(str(script)).is_file():
+        return idle
+    argv = [sys.executable, str(script), "list", "--hive-json",
+            *ctx.get("projects_args", ())]
+    data = json.loads(ctx["run"](argv, timeout=BOARD_TIMEOUT))
+    if not isinstance(data, dict) or data.get("status") != "ok":
+        return idle
+    source = data.get("source")
+    if source not in PROJECT_SOURCES:
+        source = "issue"
+    items = []
+    for raw in (data.get("projects") or [])[:MAX_PROJECTS]:
+        if isinstance(raw, dict) and (cleaned := clean_project(raw)):
+            items.append(cleaned)
+    return {"status": "ok", "configured": bool(data.get("configured", True)),
+            "source": source, "issue_url": http_url(data.get("issue_url")),
+            "projects": items}
+
+
+def _demo_projects(ctx):
+    """The script's built-in public demo projects: --demo never reads local config or gh."""
+    return collect_projects({"run": default_run, "projects_args": ["--demo"],
+                             "projects_script": BUILTIN_QUOTA.with_name("project_status.py")})
 
 
 MODEL_POOL_KEYS = ("status", "configured", "source", "reason", "floors", "active", "unused")
@@ -1638,7 +1719,21 @@ class HiveCache:
         coverage["tasks"] = dict(task_status)
         sources = {n: self._source_meta(n, s) for n, s in snap.items()}
         boards = board_v.get("boards") if isinstance(board_v.get("boards"), list) else []
+        proj_snap, proj_v = snap.get("projects"), val.get("projects")
+        if isinstance(proj_v, dict):
+            projects = copy.deepcopy(proj_v)
+            if proj_snap and proj_snap["error"]:
+                projects["stale"] = True
+        elif proj_snap and proj_snap["error"]:
+            projects = {"status": "error", "configured": True, "projects": [],
+                        "reason": "项目状态读取失败（请检查 gh/网络）"}
+        else:
+            projects = {"status": "unavailable", "configured": False, "projects": []}
+        todo_v = val.get("todo")
+        todo = copy.deepcopy(todo_v) if isinstance(todo_v, dict) else {
+            "status": "unavailable", "configured": False, "count": 0, "url": None}
         content = {"needs_you": needs_you, "bees": bees, "boards": boards,
+                   "projects": projects, "todo": todo,
                    "gate": gate, "quota": quota,
                    "model_pool": val.get("model_pool") or {"status": "unavailable"},
                    "config": config, "plugins": plugins, "coverage": coverage,
@@ -1775,12 +1870,13 @@ def default_ctx(roster=None, env=None):
             "board_fold_script": find_board_fold_script(env, hs),
             "quota_script": find_quota_script(env),
             "todo_script": BUILTIN_QUOTA.with_name("boss_todo.py"),
+            "projects_script": BUILTIN_QUOTA.with_name("project_status.py"),
             "model_pool_script": BUILTIN_QUOTA.with_name("model_pool.py"),
             "status_script": find_status_script(env)}
 
 
 def live_cache(roster=None, demo=False, env=None):
-    """The HiveCache the server runs: demo fixture or the seven live collectors."""
+    """The HiveCache the server runs: demo fixture or the live collectors."""
     if demo:
         ctx = demo_ctx()
         return HiveCache({
@@ -1792,6 +1888,8 @@ def live_cache(roster=None, demo=False, env=None):
             "plugins": {"fn": _demo_plugins, "ttl": SLOW_TTL, "pool": "slow"},
             "tasks": {"fn": _demo_tasks, "ttl": FAST_TTL, "pool": "fast"},
             "boards": {"fn": _demo_boards, "ttl": BOARD_TTL, "pool": "slow"},
+            "projects": {"fn": _demo_projects, "ttl": SLOW_TTL, "pool": "fast"},
+            "todo": {"fn": _demo_todo, "ttl": SLOW_TTL, "pool": "fast"},
             "model_pool": {"fn": _demo_model_pool, "ttl": SLOW_TTL, "pool": "fast"},
         }, ctx=ctx, demo=True)
     ctx = default_ctx(roster, env=env)
@@ -1804,6 +1902,7 @@ def live_cache(roster=None, demo=False, env=None):
         "plugins": {"fn": collect_plugins, "ttl": SLOW_TTL, "pool": "slow"},
         "tasks": {"fn": collect_tasks, "ttl": FAST_TTL, "pool": "fast"},
         "boards": {"fn": collect_boards, "ttl": BOARD_TTL, "pool": "slow"},
+        "projects": {"fn": collect_projects, "ttl": BOARD_TTL, "pool": "slow"},
         "todo": {"fn": collect_todo, "ttl": BOARD_TTL, "pool": "slow"},
         "model_pool": {"fn": collect_model_pool, "ttl": SLOW_TTL, "pool": "fast"},
     }, ctx=ctx)

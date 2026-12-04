@@ -438,6 +438,7 @@ def cmd_list(args, spec, run, today, out):
             raise TodoError("no target issue: pass --issue, set MUSEHIVE_TODO_ISSUE "
                             "or write <owner>/<repo>#<number> into the config file")
         print(json.dumps({"status": "unavailable", "configured": False,
+                          "count": 0, "url": None,
                           "needs_you": [], "observed_at": now_iso()}), file=out)
         return 0
     try:
@@ -446,17 +447,23 @@ def cmd_list(args, spec, run, today, out):
         if not hive:
             raise
         # Non-zero exit: the hive keeps its last good list instead of an empty one.
-        print(json.dumps({"status": "error", "configured": True, "needs_you": [],
+        print(json.dumps({"status": "error", "configured": True,
+                          "count": 0, "url": None, "needs_you": [],
                           "reason": str(e), "observed_at": now_iso()},
                          ensure_ascii=False), file=out)
         return 1
     observed = now_iso()
     is_open = str(issue.get("state") or "").upper() == "OPEN"
-    needs = hive_items(parse_body(issue.get("body")), spec, issue.get("url"), today,
-                       args.stale_days, observed) if is_open else []
+    parsed = parse_body(issue.get("body")) if is_open else None
+    active = sweep(parsed, today, args.stale_days)[0] if parsed else []
+    issue_url = clean_url(issue.get("url")) if is_open else None
+    needs = hive_items(parsed, spec, issue_url, today,
+                       args.stale_days, observed) if parsed else []
     if hive:
-        print(json.dumps({"status": "ok", "configured": True, "needs_you": needs,
-                          "observed_at": observed}, ensure_ascii=False), file=out)
+        print(json.dumps({"status": "ok", "configured": True,
+                          "count": len(active), "url": issue_url,
+                          "needs_you": needs, "observed_at": observed},
+                         ensure_ascii=False), file=out)
     else:
         for n in needs:
             print(f"{n['title']} · {n['reason']}", file=out)

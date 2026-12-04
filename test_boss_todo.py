@@ -338,7 +338,8 @@ class ListTest(unittest.TestCase):
         data = json.loads(out)
         self.assertEqual(code, 0)
         self.assertEqual(gh.calls, [(VIEW, None)], "list makes exactly one read")
-        self.assertEqual((data["status"], data["configured"]), ("ok", True))
+        self.assertEqual((data["status"], data["configured"], data["count"], data["url"]),
+                         ("ok", True, 2, ISSUE_URL))
         self.assertEqual(data["needs_you"], [
             {"id": "todo-pr-38", "source": "todo", "board": SPEC, "block_key": "pr-38",
              "title": "pr-38 · 2026-03-19 · ~15m", "reason": "审 PR",
@@ -350,6 +351,7 @@ class ListTest(unittest.TestCase):
     def test_list_caps_at_twelve(self):
         gh = FakeGh(body_of(*[f"- [ ] [k{i}] [2026-03-19] 第 {i} 件" for i in range(20)]))
         data = json.loads(cli(["list", "--issue", SPEC, "--hive-json"], gh)[1])
+        self.assertEqual(data["count"], 20)
         self.assertEqual([n["block_key"] for n in data["needs_you"]],
                          [f"k{i}" for i in range(12)])
 
@@ -357,8 +359,9 @@ class ListTest(unittest.TestCase):
         gh = FakeGh("- [ ] [a] [2026-03-19] 还在\n", state="CLOSED")
         code, out, _ = cli(["list", "--issue", SPEC, "--hive-json"], gh)
         data = json.loads(out)
-        self.assertEqual((code, data["status"], data["configured"], data["needs_you"]),
-                         (0, "ok", True, []))
+        self.assertEqual((code, data["status"], data["configured"], data["count"],
+                          data["url"], data["needs_you"]),
+                         (0, "ok", True, 0, None, []))
         self.assertEqual(gh.calls, [(VIEW, None)])
 
     def test_gh_failure_exits_non_zero_so_the_hive_keeps_its_last_list(self):
@@ -624,29 +627,29 @@ class HiveSeamTest(unittest.TestCase):
             return json.dumps(payload)
         return hive.collect_todo({"todo_script": script, "run": run}), calls
 
-    def test_cards_are_allowlisted(self):
-        bad = {**self.CARD, "id": "todo-bad", "url": "javascript:alert(1)", "extra": "x"}
-        out, calls = self.collect({"status": "ok", "needs_you": [self.CARD, bad, "junk"]})
+    def test_summary_is_allowlisted_and_does_not_flood_needs_you(self):
+        out, calls = self.collect({"status": "ok", "configured": True, "count": 4,
+                                   "url": ISSUE_URL, "needs_you": [self.CARD]})
         self.assertEqual(calls, [[sys.executable, str(SCRIPT), "list", "--hive-json"]])
-        self.assertEqual(out["status"], "ok")
-        good, dropped = out["needs_you"]
-        self.assertEqual((good["id"], good["source"], good["board"], good["block_key"]),
-                         ("todo-k", "todo", SPEC, "k"))
-        self.assertEqual((good["url"], good["reason"]), (ISSUE_URL, "看 ~/notes"))
-        self.assertIsNone(dropped["url"])
-        self.assertNotIn("extra", dropped)
+        self.assertEqual(out, {"status": "ok", "configured": True, "count": 4,
+                               "url": ISSUE_URL})
+        self.assertNotIn("needs_you", out)
+        # Fallback count from needs_you length and drop non-http(s) URLs
+        bad, _ = self.collect({"status": "ok", "url": "javascript:alert(1)",
+                               "needs_you": [self.CARD, "junk"]})
+        self.assertEqual(bad, {"status": "ok", "configured": True, "count": 1, "url": None})
 
     def test_unavailable_paths_never_raise(self):
-        idle = {"status": "unavailable", "needs_you": []}
+        idle = {"status": "unavailable", "configured": False, "count": 0, "url": None}
         self.assertEqual(self.collect({"status": "unavailable", "configured": False,
                                        "needs_you": [self.CARD]})[0], idle)
         self.assertEqual(self.collect(["not", "a", "dict"])[0], idle)
         for script in (None, "", REPO / "scripts" / "no_such_boss_todo.py"):
-            out, calls = self.collect({"status": "ok", "needs_you": [self.CARD]}, script)
+            out, calls = self.collect({"status": "ok", "count": 1, "url": ISSUE_URL}, script)
             self.assertEqual((out, calls), (idle, []), script)
         self.assertEqual(hive.collect_todo({}), idle)
 
-    def test_registered_live_only(self):
+    def test_registered_in_live_and_demo(self):
         self.assertEqual(hive.default_ctx(env={})["todo_script"], SCRIPT)
         live = hive.live_cache()
         self.addCleanup(live.close)
@@ -655,19 +658,24 @@ class HiveSeamTest(unittest.TestCase):
         self.assertEqual((src.ttl, src.pool), (hive.BOARD_TTL, "slow"))
         demo = hive.live_cache(demo=True)
         self.addCleanup(demo.close)
-        self.assertNotIn("todo", demo.sources)
+        self.assertIn("todo", demo.sources)
+        self.assertIs(demo.sources["todo"].fn, hive._demo_todo)
 
-    def test_cards_reach_the_payload_and_unavailable_stays_quiet(self):
-        for payload, status, ids in (
-                ({"status": "ok", "needs_you": [self.CARD]}, "ok", ["todo-k"]),
-                ({"status": "unavailable", "needs_you": []}, "unavailable", [])):
+    def test_summary_reaches_payload_without_flooding_needs_you(self):
+        for payload, status, want_count, want_url in (
+                ({"status": "ok", "configured": True, "count": 3, "url": ISSUE_URL,
+                  "needs_you": [self.CARD]}, "ok", 3, ISSUE_URL),
+                ({"status": "unavailable", "needs_you": []}, "unavailable", 0, None)):
             ctx = {"todo_script": SCRIPT, "run": lambda argv, timeout: json.dumps(payload)}
             cache = hive.HiveCache({"todo": {"fn": hive.collect_todo, "ttl": 60,
                                              "pool": "fast"}}, ctx=ctx)
             self.addCleanup(cache.close)
             data = cache.get()
             self.assertEqual(data["sources"]["todo"]["status"], status)
-            self.assertEqual([n["id"] for n in data["needs_you"]], ids)
+            self.assertEqual(data["needs_you"], [],
+                             "boss to-do items must not duplicate into Needs-You dock")
+            self.assertEqual((data["todo"]["count"], data["todo"]["url"]),
+                             (want_count, want_url))
 
     def test_real_script_unconfigured_through_the_seam(self):
         """The shipped script, run as the hive runs it, with no issue configured:
@@ -679,39 +687,32 @@ class HiveSeamTest(unittest.TestCase):
             self.assertEqual(json.loads(proc.stdout)["status"], "unavailable")
             return proc.stdout
         self.assertEqual(hive.collect_todo({"todo_script": SCRIPT, "run": run}),
-                         {"status": "unavailable", "needs_you": []})
+                         {"status": "unavailable", "configured": False, "count": 0, "url": None})
 
 
 TODO_UI_CHECKS = r"""
 const walk = (n, f) => {
   if (n && typeof n === 'object') { f(n); (n.children || []).forEach(c => walk(c, f)); }
 };
-const links = () => {
+const links = root => {
   const out = [];
-  walk(api.dock(), n => { if (typeof n.href === 'string') out.push(n.href); });
+  walk(root, n => { if (typeof n.href === 'string') out.push(n.href); });
   return out;
 };
-const card = { id: 'todo-k1', source: 'todo', board: 'acme/queue#1', block_key: 'k1',
-               title: 'k1 · 2026-01-02 · ~15m', reason: '批准发布',
-               url: 'https://example.invalid/i/1', observed_at: 't' };
-const frame = { coverage: { panes: { connected: true } },
-                sources: { fleet: { status: 'ok' } } };
+const todo = { status: 'ok', configured: true, count: 4, url: 'https://example.invalid/i/183' };
+const noProj = { status: 'unavailable', configured: false, projects: [] };
 assert.strictEqual(api.getLang(), 'en');
-api.renderDock({ needs_you: [card], ...frame });
-assert.match(api.dock().className, /dock-alert/);
-assert.match(api.dock().textContent, /To-do/);
-assert.match(api.dock().textContent, /Open GitHub ↗/);
+api.renderProjects({ projects: noProj, todo });
+assert.strictEqual(api.projectsPanel().hidden, false);
+assert.match(api.projectsPanel().textContent, /Boss to-do \(4\) ↗/);
+assert.deepStrictEqual(links(api.projectsPanel()), ['https://example.invalid/i/183']);
 api.setLang('zh');
-api.renderDock({ needs_you: [card], ...frame });
-assert.match(api.dock().className, /dock-alert/);
-assert.match(api.dock().textContent, /待办/);
-assert.match(api.dock().textContent, /批准发布/);
-assert.match(api.dock().textContent, /k1 · 2026-01-02 · ~15m/);
-assert.match(api.dock().textContent, /打开 GitHub ↗/);
-assert.deepStrictEqual(links(), ['https://example.invalid/i/1']);
-api.renderDock({ needs_you: [{ ...card, url: 'javascript:alert(1)' }], ...frame });
-assert.match(api.dock().textContent, /待办/);
-assert.deepStrictEqual(links(), [], 'a non-http todo URL must never become a link');
+api.renderProjects({ projects: noProj, todo });
+assert.match(api.projectsPanel().textContent, /老板待办 \(4\) ↗/);
+assert.deepStrictEqual(links(api.projectsPanel()), ['https://example.invalid/i/183']);
+api.renderProjects({ projects: noProj, todo: { ...todo, url: 'javascript:alert(1)' } });
+assert.strictEqual(api.projectsPanel().hidden, true);
+assert.deepStrictEqual(links(api.projectsPanel()), [], 'a non-http todo URL must never become a link');
 console.log('todo checks passed');
 """
 

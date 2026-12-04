@@ -122,8 +122,8 @@ musehive runs standalone: it lists the agent CLI processes it finds
 source honestly instead of pretending all is calm. Pair it with the
 companion swarm orchestrator [`musetee/muse-swarm`](https://github.com/musetee/muse-swarm)
 (plus optional built-in scripts `scripts/quota.py`, `scripts/model_pool.py`,
-`scripts/boss_todo.py`, and `scripts/hive_up.py`) to light up the full
-cockpit — Needs-You dock, queen boards, quota fuel bars, and model-pool
+`scripts/project_status.py`, `scripts/boss_todo.py`, and `scripts/hive_up.py`) to light up the full
+cockpit — project status overview, boss to-do link, Needs-You dock, queen boards, quota fuel bars, and model-pool
 status — automatically with zero changes required here.
 
 One hive at a time: a running wizard records its address in
@@ -222,9 +222,16 @@ Guides and helper scripts kept from v1:
 - [docs/remote.md](docs/remote.md) · [docs/remote-from-wsl.md](docs/remote-from-wsl.md) · [docs/remote-from-linux.md](docs/remote-from-linux.md)
 - `scripts/ssh-host.sh` · `scripts/herdr-hooks.sh`
 
+## Optional: project status overview
+
+`scripts/project_status.py` keeps a one-line status per project in one GitHub issue and shows each project in its own card at the top of the cockpit, right beside the link to your GitHub boss to-do issue.
+Point it at the issue with `MUSEHIVE_PROJECTS_ISSUE=<owner>/<repo>#<n>` or one line in `~/.config/swarm-hive/projects`; unset, the source is simply unavailable.
+Agents update in place with `python3 scripts/project_status.py set <project> [--state active|review|blocked|done|paused] [--url <link>] <one-line summary>` and remove with `rm <project>`; you can also edit lines directly on GitHub.
+To remove it, delete `scripts/project_status.py` and `test_project_status.py`.
+
 ## Optional: boss action queue
 
-`scripts/boss_todo.py` keeps the things only you can do in one GitHub issue and shows the open ones in the Needs-You dock (`To-do` / `待办`).
+`scripts/boss_todo.py` keeps the things only you can do in one GitHub issue and surfaces a compact `Boss to-do (N) ↗` (`老板待办 (N) ↗`) link at the top of the cockpit instead of duplicating every line from GitHub.
 Point it at the issue with `MUSEHIVE_TODO_ISSUE=<owner>/<repo>#<n>` or one line in `~/.config/swarm-hive/todo`; unset, the source is simply unavailable.
 Agents add with `python3 scripts/boss_todo.py add --key <key> [--min 15] [--url <link>] <title>`; you tick the box on GitHub when done.
 `add` and `sync` move ticked items to a monthly archive comment and fold items untouched for 7 days; the page itself only reads.
