@@ -154,8 +154,12 @@ a.board-title:hover { color:var(--accent); }
 .bpill.st-deliv { color:#8fcea7; }
 .bpill.st-ready { color:#9aa893; border-style:dashed; }
 .bpill.st-void { opacity:.55; }
-.drawer { position:fixed; top:0; right:0; bottom:0; width:min(400px,94vw); background:#141815; border-left:1px solid var(--line); z-index:30; padding:20px; overflow-y:auto; box-shadow:-16px 0 44px #000c; }
+.drawer { position:fixed; inset:0 0 0 auto; width:min(400px,94vw); height:100%; max-width:none; max-height:none; margin:0; color:var(--text); background:#141815; border:0; border-left:1px solid var(--line); padding:20px; overflow-y:auto; box-shadow:-16px 0 44px #000c; }
+.drawer::backdrop { background:transparent; }
 .drawer h3 { font-size:14px; margin:0; } .drawer-x { display:flex; justify-content:space-between; align-items:center; }
+.drawer-link { color:var(--accent); text-underline-offset:3px; }
+.drawer-link:hover { color:var(--amber); }
+.drawer-link:focus-visible { outline:2px solid var(--accent); outline-offset:3px; border-radius:2px; }
 .kv { display:grid; grid-template-columns:96px 1fr; gap:7px 14px; font-size:12px; margin-top:16px; }
 .kv dt { color:var(--sub); } .kv dd { margin:0; overflow-wrap:anywhere; }
 .sec-h { font-size:12px; margin:16px 0 4px; color:var(--text); font-weight:600; }
@@ -230,7 +234,7 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
       <div class="card" style="padding:6px 18px 14px;margin-top:12px" id="secondary-body"></div></details>
     <p class="cov-note" id="coverage-note"></p>
   </section>
-  <aside id="bee-drawer" class="drawer" hidden aria-label="Bee detail"></aside>
+  <dialog id="bee-drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="bee-drawer-title"></dialog>
   <footer><span id="footer-brand">MUSEHIVE / LOCAL SWARM CONSOLE</span><span id="footer-note">One step closer to the swarm.</span></footer>
 </main></div></div>
 <script>
@@ -611,8 +615,7 @@ function setLang(next) {
     renderPulse(null);
     renderFuel(null);
   }
-  const dr = document.getElementById('bee-drawer');
-  if (dr && !dr.hidden && lastDrawer) lastDrawer();
+  if (lastDrawer) lastDrawer();
 }
 function getLang() { return LANG; }
 
@@ -1007,13 +1010,18 @@ function beeFill(card, b, zone) {
   const live = zone === 'working' && b.fresh && b.animated !== false;
   const cls = 'bee-card ' + zone + (live ? ' bee-live' : '');
   if (card.className !== cls) card.className = cls;   // className writes only on real change
-  card.onclick = () => openDrawer(b);
-  card.onkeydown = e => { if (e.key === 'Enter') openDrawer(b); };
+  card.onclick = () => openDrawer(b, card);
+  card.onkeydown = e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    if (!e.repeat) card.onclick();
+  };
   card.style.setProperty('--bee', VC[b.kind] || FALLBACK[(b.id || '').length % FALLBACK.length]);
   beeDeco(card, b.role === 'coordinator' || b.role === 'queen' || /queen|蜂后/i.test(b.name || ''),
           zone === 'resting' && ['sleeping', 'idle'].includes(b.status));
   const p = card._p;
   p.name.textContent = isTask ? (b.task_id || b.id || '?') : (trData(b.name) || '?');
+  card.setAttribute('aria-label', p.name.textContent);
   p.badges.replaceChildren(...beeBadges(b));
   p.status.textContent = [trData(b.status), b.class && b.class !== b.status ? trData(b.class) : '',
                         b.mode || ''].filter(Boolean).join(' · ');
@@ -1027,6 +1035,7 @@ function beeCard(b, zone) {
   // Wing flutter follows a fresh local observation only — a recorded board
   // 'working' (fresh:false / animated:false) never fakes a live heartbeat.
   const card = $('article'), top = $('div', 'member-top'), info = $('div', 'member-info');
+  card.setAttribute('role', 'button');
   card.tabIndex = 0;
   card.setAttribute('data-bee', b.id || '');
   card._p = { name: $('h3'), badges: $('div'), status: $('div', 'bee-status'),
@@ -1146,7 +1155,7 @@ function blockPill(board, blk, seen) {
   setFocusKey(seen, p, 'bpill:' + (board.board || '') + ':' + (blk.key != null ? String(blk.key) : ''));
   p.title = [trData(blk.title), blk.state, blk.generation != null ? 'g' + blk.generation : '',
     blk.worker_label, trData(blk.blocked_reason)].filter(Boolean).join(' · ');
-  p.onclick = () => openBlockDrawer(board, blk);
+  p.onclick = () => openBlockDrawer(board, blk, p);
   return p;
 }
 
@@ -1188,28 +1197,36 @@ function renderBoards(d) {
   withFocus(host, () => host.replaceChildren(sec));
 }
 
-function fillDrawer(title, pairs, links) {
-  const dr = document.getElementById('bee-drawer');
-  const head = $('div', 'drawer-x');
-  head.append($('h3', '', title), btn(t('drawer_close'), closeDrawer, 'soft'));
+const drawer = document.getElementById('bee-drawer');
+let drawerOpener = null;
+
+function fillDrawer(title, pairs, links, opener) {
+  const head = $('div', 'drawer-x'), heading = $('h3', '', title);
+  heading.id = 'bee-drawer-title';
+  const close = btn(t('drawer_close'), closeDrawer, 'soft');
+  close.autofocus = true;
+  head.append(heading, close);
   const kv = $('dl', 'kv');
   for (const [k, v] of pairs) {
-    if (v == null || v === '') continue;
-    kv.append($('dt', '', k), $('dd', '', typeof v === 'object'
-      ? Object.entries(v).map(([a, c]) => a + ': ' + trData(String(c))).join(' · ') : trData(String(v))));
+    if (v == null) continue;
+    const value = typeof v === 'object'
+      ? Object.entries(v).map(([a, c]) => a + ': ' + trData(String(c))).join(' · ') : trData(String(v));
+    if (value !== '') kv.append($('dt', '', k), $('dd', '', value));
   }
   for (const [k, url] of links || []) {
     if (typeof url !== 'string' || !/^https?:\/\//.test(url)) continue;
-    const dd = $('dd'), a = $('a', '', t('open_link'));
+    const dd = $('dd'), a = $('a', 'drawer-link', t('open_link'));
     a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
     dd.append(a); kv.append($('dt', '', k), dd);
   }
-  dr.replaceChildren(head, kv);
-  dr.hidden = false;
+  drawerOpener = opener;
+  drawer.replaceChildren(head, kv);
+  if (drawer.open) close.focus();
+  else drawer.showModal();
 }
 
-function openDrawer(b) {
-  lastDrawer = () => openDrawer(b);
+function openDrawer(b, opener) {
+  lastDrawer = () => openDrawer(b, opener);
   const boards = b.boards || (b.board ? [b.board] : []);
   const boardLinks = boards.map(bid => [t('drawer_board_prefix') + bid, (b.board_urls || {})[bid]]);
   fillDrawer(trData(b.name) || 'bee', [
@@ -1227,20 +1244,39 @@ function openDrawer(b) {
     [t('kv_session_status'), b.session_status], [t('kv_queen_at'), b.queen_reported_at], [t('kv_note'), trData(b.note)],
     [t('kv_fresh'), b.fresh ? t('fresh_yes') : t('fresh_no')],
     [t('kv_observed'), b.observed_at]],
-    [[t('kv_pr'), b.deliverable_url], [t('kv_comment'), b.comment_url], ...boardLinks]);
+    [[t('kv_pr'), b.deliverable_url], [t('kv_comment'), b.comment_url], ...boardLinks], opener);
 }
 
-function openBlockDrawer(board, blk) {
-  lastDrawer = () => openBlockDrawer(board, blk);
+function openBlockDrawer(board, blk, opener) {
+  lastDrawer = () => openBlockDrawer(board, blk, opener);
   fillDrawer((board.board || 'board') + t('drawer_block_prefix') + (blk.key || '?'), [
     [t('kv_board'), board.board], [t('kv_title'), trData(blk.title || board.title)], [t('kv_status'), blk.state],
     [t('kv_gen'), blk.generation], [t('kv_worker'), blk.worker_label],
     [t('kv_gate'), blk.blocked_gate], [t('kv_blocked_reason'), trData(blk.blocked_reason)],
     [t('kv_updated'), blk.updated_at]],
-    [[t('kv_board_link'), board.url], [t('kv_blk_comment'), blk.comment_url], [t('kv_pr'), blk.deliverable_url]]);
+    [[t('kv_board_link'), board.url], [t('kv_blk_comment'), blk.comment_url], [t('kv_pr'), blk.deliverable_url]], opener);
 }
-function closeDrawer() { lastDrawer = null; document.getElementById('bee-drawer').hidden = true; }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+function closeDrawer() {
+  if (!drawer.open) return;
+  drawer.close();
+  lastDrawer = null;
+  if (drawerOpener && currentView === 'swarm') {
+    const beeId = drawerOpener.getAttribute('data-bee');
+    const trigger = drawerOpener.isConnected ? drawerOpener : beeEls.get(beeId)?.card;
+    (trigger || document.getElementById('hive-refresh')).focus();
+  }
+  drawerOpener = null;
+}
+drawer.oncancel = e => { e.preventDefault(); closeDrawer(); };
+drawer.onkeydown = e => {
+  if (e.key !== 'Tab') return;
+  const stops = drawer.querySelectorAll('button, a[href]');
+  const first = stops[0], last = stops[stops.length - 1];
+  if (document.activeElement === (e.shiftKey ? first : last)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  }
+};
 
 function sectionBlock(sec) {
   const box = $('div');
