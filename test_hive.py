@@ -978,7 +978,7 @@ global.fetch = (...a) => responder(...a);
 const api = new Function(src + `; return {
   renderProjects, renderDock, calmDockText, renderSecondary, expandPlugin, collapsePlugin,
   pluginDetails, setPayload: v => { lastPayload = v; }, pollHive, hive,
-  renderBoards, renderHive, renderChambers,
+  renderBoards, renderHive, renderChambers, renderFuel,
   setLang, getLang, trData, openDrawer, openBlockDrawer, closeDrawer, view,
   projectsPanel: () => document.getElementById('projects-panel'),
   dock: () => document.getElementById('needs-dock'),
@@ -990,6 +990,15 @@ const api = new Function(src + `; return {
 };`)();
 const calm = { needs_you: [], coverage: { boards: { connected: false } } };
 assert.strictEqual(api.getLang(), 'en', 'default language must be English');
+api.renderFuel({ vendors: [{ vendor: 'antigravity', windows: [
+  { reset_at: '12-04 12:00', observed_at: '2026-12-04T10:11:12Z' },
+  {},
+] }] });
+const fuelMeta = ids['fuel-body'].children[0].children[1].children
+  .filter(el => el.className === 'fuel-meta').map(el => el.textContent);
+assert.deepStrictEqual(fuelMeta, ['Resets 12-04 12:00 · sampled 10:11:12',
+  'Resets unknown · sampled unknown']);
+console.log('quota timestamp checks passed');
 api.setLang('zh');
 api.renderDock({ ...calm, coverage: { ...calm.coverage, panes: { connected: true } },
                  sources: { fleet: { status: 'ok' } } });
@@ -1555,6 +1564,9 @@ class HiveUiTest(unittest.TestCase):
 
     def test_chamber_cards_patch_in_place(self):
         self.run_ui("chamber checks passed")
+
+    def test_quota_uses_short_sample_times(self):
+        self.run_ui("quota timestamp checks passed")
 
     def test_drawer_keyboard_and_labels(self):
         self.run_ui("drawer keyboard checks passed")
