@@ -233,7 +233,7 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
   <div class="sidebar-foot"><strong id="foot-strong">Local by design.</strong><span id="foot-line1">Your agents. Your machine.</span><br><span id="foot-line2">No credentials leave here.</span></div>
 </aside>
 <div class="workspace">
-<header class="topline"><span><span id="crumb-root">Workspace</span> <span aria-hidden="true">/</span> <b id="breadcrumb">Computer setup</b></span><span class="top-actions"><span class="pill" id="profile-badge" hidden></span><span class="lang-switch" role="group" aria-label="Language"><button type="button" id="lang-en" aria-pressed="true" onclick="setLang('en')">EN</button><button type="button" id="lang-zh" aria-pressed="false" onclick="setLang('zh')">中文</button></span><a class="pill" id="video-link" href="https://youtu.be/dJH0DyvIX4U" target="_blank" rel="noopener">▶ Video ↗</a><a class="pill" href="https://github.com/musetee/musehive" target="_blank" rel="noopener">GitHub ↗</a><span class="pill" id="console-pill">LOCAL CONSOLE</span><button class="soft" id="stop-btn" title="Stops only this console — never your agents" onclick="stopConsole()">Stop console</button></span></header>
+<header class="topline"><span><span id="crumb-root">Workspace</span> <span aria-hidden="true">/</span> <b id="breadcrumb">Computer setup</b></span><span class="top-actions"><span class="pill" id="profile-badge" hidden></span><span class="lang-switch" role="group" aria-label="Language"><button type="button" id="lang-en" aria-pressed="true" onclick="setLang('en')">EN</button><button type="button" id="lang-zh" aria-pressed="false" onclick="setLang('zh')">中文</button></span><a class="pill" id="home-link" href="https://musetee.org/" target="_blank" rel="noopener" data-pulse="home-topbar">Home ↗</a><a class="pill" id="swarm-link" href="https://swarm.musetee.org/" target="_blank" rel="noopener" data-pulse="swarm-playground-topbar">Swarm Playground ↗</a><a class="pill" id="video-link" href="https://youtu.be/dJH0DyvIX4U" target="_blank" rel="noopener">▶ Video ↗</a><a class="pill" href="https://github.com/musetee/musehive" target="_blank" rel="noopener">GitHub ↗</a><span class="pill" id="console-pill">LOCAL CONSOLE</span><button class="soft" id="stop-btn" title="Stops only this console — never your agents" onclick="stopConsole()">Stop console</button></span></header>
 <main class="wrap">
   <div class="dock dock-calm" id="stop-note" role="status" hidden></div>
   <div class="hero"><div><p class="eyebrow" id="hero-eyebrow">A home for your agents</p><h1 id="page-title">Prepare for takeoff.</h1>
@@ -304,7 +304,7 @@ const I18N = {
     btn_cmd: 'Command', btn_hide_cmd: 'Hide cmd', btn_copy: 'Copy', btn_copied: 'Copied', btn_recheck: 'Re-check',
     log_live: 'Live output', log_last: 'Output of the last run',
     pill_local: 'LOCAL CONSOLE', pill_demo: 'DEMO', pill_stopped: 'STOPPED', pill_remote: 'REMOTE READ-ONLY',
-    video_link: '▶ Video ↗',
+    home_link: 'Home ↗', swarm_link: 'Swarm Playground ↗', video_link: '▶ Video ↗',
     stop_btn: 'Stop console', stop_title: 'Stops only this console — never your agents',
     stop_confirm: 'Confirm stop?', stop_stopping: 'Stopping…', stop_stopped: 'Stopped',
     stop_done_note: 'musehive stopped safely. You can close this tab. None of your agents were touched.',
@@ -394,7 +394,7 @@ const I18N = {
     btn_cmd: '命令', btn_hide_cmd: '收起命令', btn_copy: '复制', btn_copied: '已复制', btn_recheck: '重检',
     log_live: '实时输出', log_last: '上次运行输出',
     pill_local: '本地控制台', pill_demo: '演示', pill_stopped: '已停止', pill_remote: '远程只读 · Read-only',
-    video_link: '▶ 视频 ↗',
+    home_link: '主页 ↗', swarm_link: '蜂群原理 ↗', video_link: '▶ 视频 ↗',
     stop_btn: '停止控制台', stop_title: '仅停止本控制台 — 不会影响任何智能体',
     stop_confirm: '确认停止？', stop_stopping: '停止中…', stop_stopped: '已停止',
     stop_done_note: 'musehive 已安全停止，可以关闭此标签页。你的所有智能体均未受影响。',
@@ -606,6 +606,8 @@ function applyStaticLang() {
   setTxt('foot-line1', t('foot_line1'));
   setTxt('foot-line2', t('foot_line2'));
   setTxt('crumb-root', t('crumb_root'));
+  setTxt('home-link', t('home_link'));
+  setTxt('swarm-link', t('swarm_link'));
   setTxt('video-link', t('video_link'));
   setTxt('hero-eyebrow', t('hero_eyebrow'));
   setTxt('setup-h2', t('setup_h2'));
