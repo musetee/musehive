@@ -58,6 +58,7 @@ h2 { font-size:11px; font-weight:500; letter-spacing:1px; text-transform:upperca
 .cmd { display:flex; gap:8px; align-items:center; margin:12px 0 0 36px; } code, pre { font:11px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace; }
 code { flex:1; min-width:0; background:var(--code); border:1px solid var(--line); border-radius:6px; padding:8px 10px; overflow-x:auto; white-space:pre; }
 details { margin:10px 0 0 36px; } summary { cursor:pointer; color:var(--sub); font-size:12px; }
+#secondary { margin-left:0; }
 pre { background:var(--code); color:var(--green); border-radius:6px; padding:12px; margin:8px 0 0; max-height:260px; overflow:auto; white-space:pre-wrap; word-break:break-word; }
 .metrics { display:grid; grid-template-columns:repeat(3,1fr); border:1px solid var(--line); border-radius:10px; margin-bottom:30px; background:var(--card); }
 .metric { padding:20px 24px; } .metric + .metric { border-left:1px solid var(--line); } .metric b { font-size:28px; font-weight:500; display:block; line-height:1.3; letter-spacing:-1px; }
@@ -255,7 +256,7 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
     <div class="dock dock-calm" id="needs-dock" role="status">Reading hive…</div>
     <div class="telemetry">
       <div class="tcard"><h3 id="pulse-h3">Load &amp; IO · Gate</h3><div id="pulse-body"><div class="fuel-note">collecting…</div></div></div>
-      <div class="tcard"><h3 id="fuel-h3">Quota · Fuel</h3><div id="fuel-body"><div class="fuel-note">collecting…</div></div></div>
+      <div class="tcard"><h3 id="fuel-h3">Quota · Fuel</h3><div id="fuel-body" class="fuel"><div class="fuel-note">collecting…</div></div></div>
       <div class="tcard mp-card" id="model-pool" hidden><h3 id="mp-h3">Model pool</h3><div id="model-pool-body"></div></div>
     </div>
     <div class="section-title"><h2><span id="hive-h2-txt">Hive</span> <span class="pill" id="hive-mode">READ ONLY</span> <span class="pill live-paused" id="live-pill">PAUSED</span></h2><button class="soft" id="hive-refresh" onclick="pollHive(true)">Refresh</button></div>
@@ -1020,7 +1021,7 @@ function fuelRow(v) {
       const segs = $('span', 'segs' + (win.pct == null ? '' : win.pct < 20 ? ' bad' : win.pct < 50 ? ' warn' : ''));
       for (let i = 0; i < 10; i++) segs.append($('i', 'seg' + (win.pct != null && i < Math.round(win.pct / 10) ? ' on' : '')));
       line.append(segs, $('b', 'gval', trData(win.remaining_text) || '—'), $('span', 'fuel-note', trData(win.name) || ''));
-      w.append(line, $('div', 'fuel-meta', t('fuel_meta', win.reset_at ? trData(win.reset_at) : t('unknown'), win.observed_at ? trData(win.observed_at) : t('unknown'))));
+      w.append(line, $('div', 'fuel-meta', t('fuel_meta', win.reset_at ? trData(win.reset_at) : t('unknown'), shortTime(win.observed_at) || t('unknown'))));
     }
   }
   row.append(w);
