@@ -248,6 +248,15 @@ The page never learns where the file is: the source is shown as one of `config`,
 Check it from a shell with `python3 scripts/model_pool.py [--hive-json]`; nothing in it writes.
 To remove it, delete `scripts/model_pool.py` and `test_model_pool.py`.
 
+## Optional: GPU status strip
+
+`scripts/gpu_status.py` adds a read-only `GPU status` (`GPU 状态 · GPUs`) strip under the project cards: one card per GPU with VRAM, utilization and its gpu-registry owner, joined from `nvidia-smi` and the `gpu*.json` lock files.
+A busy GPU with no lock shows red as `UNREGISTERED` (`未登记占卡`); a lock on an idle GPU for 10 minutes or more shows amber as `CLAIMED · IDLE` (`已锁低载`).
+It reads `~/.config/swarm-hive/gpus.json` (`MUSEHIVE_GPU_CONFIG` or `--config <path>` point elsewhere): `{"version": 1, "busy_mem_mib": 4000, "busy_util_pct": 20, "hosts": [{"id": "lab-gpu-a", "label": "Lab GPU A", "transport": "local" | "ssh_linux" | "ssh_windows", "ssh_host": "<alias>", "registry_dir": "<dir>", "timeout_s": 6}]}`; with no file the strip stays hidden.
+SSH runs with `BatchMode=yes` and never through a local shell; the page never sees an ssh alias, a directory or raw error text, only fixed reason codes.
+Check it from a shell with `python3 scripts/gpu_status.py list [--hive-json] [--demo]`; nothing in it writes.
+To remove it, delete `scripts/gpu_status.py` and `test_gpu_status.py`.
+
 ## Test it
 
 ```sh

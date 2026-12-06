@@ -58,6 +58,7 @@ h2 { font-size:11px; font-weight:500; letter-spacing:1px; text-transform:upperca
 .cmd { display:flex; gap:8px; align-items:center; margin:12px 0 0 36px; } code, pre { font:11px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace; }
 code { flex:1; min-width:0; background:var(--code); border:1px solid var(--line); border-radius:6px; padding:8px 10px; overflow-x:auto; white-space:pre; }
 details { margin:10px 0 0 36px; } summary { cursor:pointer; color:var(--sub); font-size:12px; }
+#secondary { margin-left:0; }
 pre { background:var(--code); color:var(--green); border-radius:6px; padding:12px; margin:8px 0 0; max-height:260px; overflow:auto; white-space:pre-wrap; word-break:break-word; }
 .metrics { display:grid; grid-template-columns:repeat(3,1fr); border:1px solid var(--line); border-radius:10px; margin-bottom:30px; background:var(--card); }
 .metric { padding:20px 24px; } .metric + .metric { border-left:1px solid var(--line); } .metric b { font-size:28px; font-weight:500; display:block; line-height:1.3; letter-spacing:-1px; }
@@ -122,6 +123,32 @@ a.proj-name:hover { color:var(--accent); } a.proj-name:focus-visible { outline:2
 .proj-summary { color:#d6dcd3; font-size:12px; line-height:1.45; overflow-wrap:anywhere; }
 .proj-err { color:var(--amber); font-size:11px; margin-top:10px; }
 .proj-empty { color:var(--sub); font-size:11px; margin-top:10px; }
+.gpu-panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:16px; }
+.gpu-head { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+.gpu-head h3 { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--sub); margin:0; font-weight:500; }
+.gpu-host + .gpu-host { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; }
+.gpu-host-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; margin-top:10px; }
+.gpu-host-name { font-weight:600; font-size:13px; color:var(--text); }
+.gpu-sum { font:10px ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--sub); }
+.gpu-sum .hot { color:#ff8a7d; font-weight:600; }
+.gpu-err { color:var(--amber); font-size:11px; margin-top:8px; }
+.gpu-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(176px,1fr)); gap:8px; margin-top:10px; }
+.gpu-card { border:1px solid var(--line); background:var(--code); border-radius:8px; padding:9px 11px; min-width:0; display:flex; flex-direction:column; gap:6px; }
+.gpu-top { display:flex; align-items:baseline; gap:7px; min-width:0; font-size:12px; }
+.gpu-idx { font-weight:600; color:var(--text); white-space:nowrap; }
+.gpu-model { color:var(--sub); font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.gpu-track { height:6px; background:#2a3129; border-radius:99px; overflow:hidden; }
+.gpu-fill { height:100%; background:var(--green); border-radius:99px; }
+.gpu-nums { display:flex; justify-content:space-between; gap:8px; font:10px ui-monospace,SFMono-Regular,Consolas,monospace; color:#d6dcd3; }
+.gpu-foot { display:flex; align-items:center; flex-wrap:wrap; gap:4px 6px; min-width:0; font-size:11px; }
+.gpu-badge { font:600 9px ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing:.4px; border:1px solid var(--line); border-radius:4px; padding:2px 6px; white-space:nowrap; color:var(--sub); }
+.gpu-owner { color:#d6dcd3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex:1 1 64px; }
+.gpu-age { color:var(--sub); font:10px ui-monospace,SFMono-Regular,Consolas,monospace; white-space:nowrap; margin-left:auto; }
+.gs-claimed .gpu-badge { color:var(--green); border-color:#40533a; }
+.gs-idle_locked { border-color:#554420; background:#1d180d; } .gs-idle_locked .gpu-badge { color:#e8c98a; border-color:#554420; } .gs-idle_locked .gpu-fill { background:var(--amber); }
+.gs-rogue { border:2px solid #e0564a; background:#2a1311; box-shadow:0 0 0 1px #e0564a33, 0 0 14px #e0564a33; }
+.gs-rogue .gpu-badge { color:#fff; background:#d9443a; border-color:#d9443a; } .gs-rogue .gpu-fill { background:#ff6b5e; } .gs-rogue .gpu-owner { color:#ffb2a9; }
+.gs-free { opacity:.8; } .gs-free .gpu-fill { background:#5d6a5a; }
 .telemetry { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:28px; }
 .tcard { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; min-width:0; }
 .tcard h3 { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--sub); margin:0 0 10px; font-weight:500; }
@@ -217,7 +244,7 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
   .ny-card { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; overflow-wrap:anywhere; }
   .ny-card > :first-child { justify-self:start; white-space:normal; }
   .ny-card > div { grid-column:1 / -1; grid-row:2; }
-  .ny-meta { white-space:normal; } .proj-grid { grid-template-columns:1fr; } .fuel-row { grid-template-columns:70px 1fr; } .drawer { width:min(340px,96vw); }
+  .ny-meta { white-space:normal; } .proj-grid { grid-template-columns:1fr; } .gpu-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .fuel-row { grid-template-columns:70px 1fr; } .drawer { width:min(340px,96vw); }
   .head { flex-wrap:wrap; } .act { margin-left:36px; } .txt { flex-basis:calc(100% - 40px); } .cmd { flex-wrap:wrap; } .cmd code { flex-basis:100%; }
   .member-top { min-height:108px; } footer { font-size:9px; } }
 </style>
@@ -252,10 +279,11 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
   </section>
   <section id="swarm-view" aria-label="Living pixel-bee hive cockpit" hidden>
     <section class="proj-panel" id="projects-panel" aria-label="Project status" hidden></section>
+    <section class="gpu-panel" id="gpu-panel" aria-label="GPU status" hidden></section>
     <div class="dock dock-calm" id="needs-dock" role="status">Reading hive…</div>
     <div class="telemetry">
       <div class="tcard"><h3 id="pulse-h3">Load &amp; IO · Gate</h3><div id="pulse-body"><div class="fuel-note">collecting…</div></div></div>
-      <div class="tcard"><h3 id="fuel-h3">Quota · Fuel</h3><div id="fuel-body"><div class="fuel-note">collecting…</div></div></div>
+      <div class="tcard"><h3 id="fuel-h3">Quota · Fuel</h3><div id="fuel-body" class="fuel"><div class="fuel-note">collecting…</div></div></div>
       <div class="tcard mp-card" id="model-pool" hidden><h3 id="mp-h3">Model pool</h3><div id="model-pool-body"></div></div>
     </div>
     <div class="section-title"><h2><span id="hive-h2-txt">Hive</span> <span class="pill" id="hive-mode">READ ONLY</span> <span class="pill live-paused" id="live-pill">PAUSED</span></h2><button class="soft" id="hive-refresh" onclick="pollHive(true)">Refresh</button></div>
@@ -268,7 +296,7 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
   <dialog id="bee-drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="bee-drawer-title"></dialog>
   <footer><span id="footer-brand">MUSEHIVE / LOCAL SWARM CONSOLE</span><span id="footer-note">One step closer to the swarm.</span></footer>
 </main></div></div>
-<script>const DEMO_JSON = {"bees":[{"fresh":true,"id":"proc-codex-4242","kind":"codex","mode":"headless","name":"codex #4242","observed_at":"2026-12-05T14:02:13+01:00","source":"local_proc","status":"working","zone":"working"},{"fresh":true,"id":"proc-devin-5311","kind":"devin","mode":"interactive","name":"devin #5311","observed_at":"2026-12-05T14:02:13+01:00","source":"local_proc","status":"working","zone":"working"},{"animated":true,"board_urls":{"demo/example#1":"https://example.invalid/demo/example/issues/1"},"boards":["demo/example#1"],"class":"working","comment_url":"https://example.invalid/demo/example/issues/1","fresh":true,"id":"pane-w1:p1","kind":"claude","labels":{},"model":"Claude · demo","name":"蜂后 · #1","observed_at":"2026-12-05T14:02:13+01:00","pane":"w1:p1","queen_reported_at":"2026-12-05T14:02:13+01:00","role":"coordinator","source":"fleet","sources":["board","fleet"],"status":"working","title":"分派 W2 蜂巢驾驶舱","workspace":"w1","workspace_label":"demo 蜂巢","zone":"working"},{"class":"waiting","fresh":true,"id":"pane-w1:p2","kind":"claude","labels":{"waiting":"waiting E074 ~6:45"},"name":"scout","observed_at":"2026-12-05T14:02:13+01:00","pane":"w1:p2","source":"fleet","status":"idle","title":"等 E074 的远端结果","workspace":"w1","workspace_label":"demo 蜂巢","zone":"attention"},{"class":"working","fresh":true,"id":"pane-w1:p3","kind":"codex","labels":{"need":"等拍板：W3 是否合并"},"name":"guard","observed_at":"2026-12-05T14:02:13+01:00","pane":"w1:p3","source":"fleet","status":"working","title":"评审措辞等你拍板","workspace":"w1","workspace_label":"demo 蜂巢","zone":"attention"},{"fresh":false,"id":"session-rest-01","kind":"claude","model":"Claude · demo","name":"rest-01","observed_at":"2026-12-05T14:02:13+01:00","role":"worker","source":"session","status":"sleeping","zone":"resting"},{"animated":false,"block_key":"2","board":"demo/example#1","board_recorded":true,"board_state":"working","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":null,"fresh":false,"generation":1,"id":"board-demo/example#1#2","kind":"claude","model":"Claude · demo","name":"demo bee-2","observed_at":"2026-12-05T14:02:13+01:00","role":"worker","source":"board","status":"working","title":"演示块 · 进行中的接线","zone":"working"},{"animated":false,"block_key":"3","board":"demo/example#1","board_recorded":true,"board_state":"blocked","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":"https://example.invalid/demo/example/issues/1#delivered","fresh":false,"generation":1,"id":"board-demo/example#1#3","kind":"codex","model":"Codex · demo","name":"demo bee-3","observed_at":"2026-12-05T14:02:13+01:00","role":"worker","source":"board","status":"blocked","title":"演示块 · 等拍板的合并","zone":"attention"}],"boards":[{"blocks":[{"blocked_gate":null,"blocked_reason":null,"comment_url":null,"deliverable_url":null,"generation":1,"key":"1","state":"done","title":"演示块 · 已完成的骨架","updated_at":"2026-12-05T14:02:13+01:00","worker_label":"claude/demo · bee-1"},{"blocked_gate":null,"blocked_reason":null,"comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":null,"generation":1,"key":"2","state":"working","title":"演示块 · 进行中的接线","updated_at":"2026-12-05T14:02:13+01:00","worker_label":"claude/demo · bee-2"},{"blocked_gate":"merge","blocked_reason":"等你拍板：演示硬闸是否放行","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":"https://example.invalid/demo/example/issues/1#delivered","generation":1,"key":"3","state":"blocked","title":"演示块 · 等拍板的合并","updated_at":"2026-12-05T14:02:13+01:00","worker_label":"codex/demo · bee-3"}],"board":"demo/example#1","observed_at":"2026-12-05T14:02:13+01:00","plan_id":"demo-plan","reason":"","status":"ok","summary":{"blocked":1,"done":1,"total":3,"working":1},"title":"演示看板 · demo board","url":"https://example.invalid/demo/example/issues/1"}],"collecting":[],"config":{"observed_at":"2026-12-05T14:02:13+01:00","sections":[{"columns":["角色","选择","来源"],"heading":"阵容 · 本机默认","rows":[["工蜂","Claude 子代理，否则 Devin","内置默认（queen/references/lineup.md）"],["守卫蜂","claude / haiku","内置默认（queen/references/lineup.md）"],["侦察蜂","verify-review.md 的第一个侦察蜂","内置默认（queen/references/lineup.md）"]]},{"columns":["类别","范围","合并前要的记录"],"heading":"合并规则 · queen demo","note":"演示数据","rows":[["第 1 类","docs/tests/tooling","guard 蜂跑测试"],["第 2 类","产品代码","guard + scout 评审"],["第 3 类","公开界面与安全","用户在 PR 上亲自验收"]]}],"status":"ok"},"coverage":{"boards":{"configured":true,"connected":true,"note":"","partial":false},"panes":{"connected":true},"processes":{"connected":true},"sessions":{"mode":"demo","note":"演示蜂巢 — 展示用数据，不是真实蜂群。"},"tasks":{"count":0,"note":"","status":"unconfigured"}},"etag":"\"c1ff7f677e226fc84689c881\"","gate":{"cores":8,"io_avg10":4.2,"io_max":30.0,"io_state":"ok","limit":8.0,"load":3.4,"load_factor":1.0,"observed_at":"2026-12-05T14:02:13+01:00","reason":null,"source":"演示数据","verdict":"ok"},"mode":"demo","model_pool":{"active":[{"client":"claude","enabled":true,"family":"claude","id":"claude","label":"Claude","model":"fable","roles":["worker","guard","scout"],"url":"https://claude.ai/settings/usage","vendor":"claude"},{"client":"codex","enabled":true,"family":"openai","id":"codex","label":"Codex","model":"gpt-6.2-astra","roles":["worker","guard","scout"],"url":"https://chatgpt.com/codex/settings/usage","vendor":"codex"},{"client":"agy","enabled":true,"family":"gemini","id":"agy_gemini","label":"AGY · Gemini","model":"gemini-4-neon-high","roles":["guard","scout"],"url":"https://one.google.com","vendor":"antigravity"},{"client":"agy","enabled":true,"family":"claude","id":"agy_claude","label":"AGY · Claude/GPT","model":"claude-opus-5-5-high","roles":["worker","guard","scout"],"url":"https://one.google.com","vendor":"antigravity"}],"configured":false,"floors":{"r5h":5.0,"r7d":5.0},"source":"demo","status":"ok","unused":[{"client":"devin","enabled":false,"family":"devin","id":"devin","label":"Devin","model":"default","roles":["worker","guard","scout"],"url":"https://app.devin.ai/settings","vendor":"devin"}]},"needs_you":[{"agent":"codex","id":"need-pane-w1:p3","observed_at":"2026-12-05T14:02:13+01:00","pane":"w1:p3","reason":"标签 need: 等拍板：W3 是否合并","source":"fleet","title":"评审措辞等你拍板","workspace":"w1","workspace_label":"demo 蜂巢"},{"block_key":"3","board":"demo/example#1","gate":"merge","generation":1,"id":"demo/example#1::demo-need-3","observed_at":"2026-12-05T14:02:13+01:00","reason":"等你拍板：演示硬闸是否放行","source":"board","title":"演示块 · 等拍板的合并","url":"https://example.invalid/demo/example/issues/1"}],"observed_at":"2026-12-05T14:02:13+01:00","plugins":[{"id":"demo-board","observed_at":"2026-12-05T14:02:13+01:00","section_count":2,"status":"ok","title":"演示面板 · demo panel"}],"projects":{"configured":true,"issue_url":"https://example.invalid/demo/projects/issues/1","projects":[{"id":"atlas-recon","name":"Atlas Recon","state":"active","summary":"Batch 04 converged at +1.4 dB PSNR; external validation queued.","updated_at":"2026-12-04","url":"https://example.invalid/demo/atlas/pull/12"},{"id":"drift-eval","name":"Drift Eval","state":"review","summary":"6-arm benchmark table merged into PR #19, ready for sign-off.","updated_at":"2026-12-04","url":"https://example.invalid/demo/drift/pull/19"},{"id":"patch-synth","name":"Patch Synth","state":"blocked","summary":"Awaiting hold-out split decision before locking final evaluation.","updated_at":"2026-12-03","url":"https://example.invalid/demo/patch/issues/7"},{"id":"pulse-lite","name":"Pulse Lite","state":"done","summary":"v1.2 zero-dependency telemetry panel shipped and verified.","updated_at":"2026-12-02","url":"https://example.invalid/demo/pulse/releases/v1.2"}],"source":"demo","status":"ok"},"quota":{"observed_at":"2026-12-05T14:02:13+01:00","reason":null,"status":"partial","vendors":[{"note":null,"status":"ok","vendor":"claude","windows":[{"name":"5h","observed_at":"2026-12-05T14:02:13+01:00","pct":72.0,"remaining_text":"72%","reset_at":"12-01 01:00"}]},{"note":null,"status":"ok","vendor":"codex","windows":[{"name":"日","observed_at":"2026-12-05T14:02:13+01:00","pct":41.0,"remaining_text":"41%","reset_at":"11-30 08:00"},{"name":"周","observed_at":"2026-12-05T14:02:13+01:00","pct":63.0,"remaining_text":"63%","reset_at":"12-05 08:00"}]},{"note":"未知 · 该版本的读取方式仅支持 macOS","status":"unavailable","vendor":"devin","windows":[]},{"note":null,"status":"ok","vendor":"antigravity","windows":[{"name":"周","observed_at":"2026-12-05T14:02:13+01:00","pct":18.0,"remaining_text":"18%","reset_at":"12-04 12:00"}]}]},"sources":{"boards":{"lane":"slow","observed_at":"2026-12-05T14:02:13+01:00","status":"ok","ttl":25.0},"config":{"lane":"slow","observed_at":"2026-12-05T14:02:13+01:00","status":"ok","ttl":60.0},"fleet":{"lane":"fast","observed_at":"2026-12-05T14:02:13+01:00","status":"ok","ttl":2.5},"local":{"lane":"fast","observed_at":"2026-12-05T14:02:13+01:00","status":"ok","ttl":2.5},"model_pool":{"lane":"fast","observed_at":"2026-12-05T14:02:13+01:00","status":"ok","ttl":60.0},"plugins":{"lane":"slow","observed_at":"2026-12-05T14:02:13+01:00","status":"ok","ttl":60.0},"projects":{"lane":"fast","observed_at":"2026-12-05T14:02:13+01:00","status":"ok","ttl":60.0},"quota":{"lane":"slow","observed_at":"2026-12-05T14:02:13+01:00","status":"ok","ttl":90.0},"sessions":{"lane":"fast","observed_at":"2026-12-05T14:02:13+01:00","status":"ok","ttl":2.5},"tasks":{"lane":"fast","observed_at":"2026-12-05T14:02:13+01:00","status":"ok","ttl":2.5},"todo":{"lane":"fast","observed_at":"2026-12-05T14:02:13+01:00","status":"ok","ttl":60.0}},"task_status":{"count":0,"note":"","status":"unconfigured"},"todo":{"configured":true,"count":3,"status":"ok","url":"https://example.invalid/demo/todo/issues/1"},"version":"hive/1"};</script>
+<script>const DEMO_JSON = {"bees":[{"fresh":true,"id":"proc-codex-4242","kind":"codex","mode":"headless","name":"codex #4242","observed_at":"2026-12-06T03:38:39+01:00","source":"local_proc","status":"working","zone":"working"},{"fresh":true,"id":"proc-devin-5311","kind":"devin","mode":"interactive","name":"devin #5311","observed_at":"2026-12-06T03:38:39+01:00","source":"local_proc","status":"working","zone":"working"},{"animated":true,"board_urls":{"demo/example#1":"https://example.invalid/demo/example/issues/1"},"boards":["demo/example#1"],"class":"working","comment_url":"https://example.invalid/demo/example/issues/1","fresh":true,"id":"pane-w1:p1","kind":"claude","labels":{},"model":"Claude · demo","name":"蜂后 · #1","observed_at":"2026-12-06T03:38:39+01:00","pane":"w1:p1","queen_reported_at":"2026-12-06T03:38:39+01:00","role":"coordinator","source":"fleet","sources":["board","fleet"],"status":"working","title":"分派 W2 蜂巢驾驶舱","workspace":"w1","workspace_label":"demo 蜂巢","zone":"working"},{"class":"waiting","fresh":true,"id":"pane-w1:p2","kind":"claude","labels":{"waiting":"waiting E074 ~6:45"},"name":"scout","observed_at":"2026-12-06T03:38:39+01:00","pane":"w1:p2","source":"fleet","status":"idle","title":"等 E074 的远端结果","workspace":"w1","workspace_label":"demo 蜂巢","zone":"attention"},{"class":"working","fresh":true,"id":"pane-w1:p3","kind":"codex","labels":{"need":"等拍板：W3 是否合并"},"name":"guard","observed_at":"2026-12-06T03:38:39+01:00","pane":"w1:p3","source":"fleet","status":"working","title":"评审措辞等你拍板","workspace":"w1","workspace_label":"demo 蜂巢","zone":"attention"},{"fresh":false,"id":"session-rest-01","kind":"claude","model":"Claude · demo","name":"rest-01","observed_at":"2026-12-06T03:38:39+01:00","role":"worker","source":"session","status":"sleeping","zone":"resting"},{"animated":false,"block_key":"2","board":"demo/example#1","board_recorded":true,"board_state":"working","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":null,"fresh":false,"generation":1,"id":"board-demo/example#1#2","kind":"claude","model":"Claude · demo","name":"demo bee-2","observed_at":"2026-12-06T03:38:39+01:00","role":"worker","source":"board","status":"working","title":"演示块 · 进行中的接线","zone":"working"},{"animated":false,"block_key":"3","board":"demo/example#1","board_recorded":true,"board_state":"blocked","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":"https://example.invalid/demo/example/issues/1#delivered","fresh":false,"generation":1,"id":"board-demo/example#1#3","kind":"codex","model":"Codex · demo","name":"demo bee-3","observed_at":"2026-12-06T03:38:39+01:00","role":"worker","source":"board","status":"blocked","title":"演示块 · 等拍板的合并","zone":"attention"}],"boards":[{"blocks":[{"blocked_gate":null,"blocked_reason":null,"comment_url":null,"deliverable_url":null,"generation":1,"key":"1","state":"done","title":"演示块 · 已完成的骨架","updated_at":"2026-12-06T03:38:39+01:00","worker_label":"claude/demo · bee-1"},{"blocked_gate":null,"blocked_reason":null,"comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":null,"generation":1,"key":"2","state":"working","title":"演示块 · 进行中的接线","updated_at":"2026-12-06T03:38:39+01:00","worker_label":"claude/demo · bee-2"},{"blocked_gate":"merge","blocked_reason":"等你拍板：演示硬闸是否放行","comment_url":"https://example.invalid/demo/example/issues/1","deliverable_url":"https://example.invalid/demo/example/issues/1#delivered","generation":1,"key":"3","state":"blocked","title":"演示块 · 等拍板的合并","updated_at":"2026-12-06T03:38:39+01:00","worker_label":"codex/demo · bee-3"}],"board":"demo/example#1","observed_at":"2026-12-06T03:38:39+01:00","plan_id":"demo-plan","reason":"","status":"ok","summary":{"blocked":1,"done":1,"total":3,"working":1},"title":"演示看板 · demo board","url":"https://example.invalid/demo/example/issues/1"}],"collecting":[],"config":{"observed_at":"2026-12-06T03:38:39+01:00","sections":[{"columns":["角色","选择","来源"],"heading":"阵容 · 本机默认","rows":[["工蜂","Claude 子代理，否则 Devin","内置默认（queen/references/lineup.md）"],["守卫蜂","claude / haiku","内置默认（queen/references/lineup.md）"],["侦察蜂","verify-review.md 的第一个侦察蜂","内置默认（queen/references/lineup.md）"]]},{"columns":["类别","范围","合并前要的记录"],"heading":"合并规则 · queen demo","note":"演示数据","rows":[["第 1 类","docs/tests/tooling","guard 蜂跑测试"],["第 2 类","产品代码","guard + scout 评审"],["第 3 类","公开界面与安全","用户在 PR 上亲自验收"]]}],"status":"ok"},"coverage":{"boards":{"configured":true,"connected":true,"note":"","partial":false},"panes":{"connected":true},"processes":{"connected":true},"sessions":{"mode":"demo","note":"演示蜂巢 — 展示用数据，不是真实蜂群。"},"tasks":{"count":0,"note":"","status":"unconfigured"}},"etag":"\"0333d1a212f68432f96e939b\"","gate":{"cores":8,"io_avg10":4.2,"io_max":30.0,"io_state":"ok","limit":8.0,"load":3.4,"load_factor":1.0,"observed_at":"2026-12-06T03:38:39+01:00","reason":null,"source":"演示数据","verdict":"ok"},"gpus":{"configured":true,"hosts":[{"counts":{"claimed":1,"free":1,"idle_locked":1,"rogue":1},"gpus":[{"index":0,"mem_total_mib":49140,"mem_used_mib":30720,"name":"NVIDIA RTX A6000","owner":{"age_hours":3.2,"department":"imaging","name":"recon-sweep-04","project":"atlas-recon"},"state":"claimed","util_pct":87},{"index":1,"mem_total_mib":49140,"mem_used_mib":18432,"name":"NVIDIA RTX A6000","owner":null,"state":"rogue","util_pct":64},{"index":2,"mem_total_mib":49140,"mem_used_mib":512,"name":"NVIDIA RTX A6000","owner":{"age_hours":26.5,"department":"imaging","name":"eval-hold","project":"drift-eval"},"state":"idle_locked","util_pct":0},{"index":3,"mem_total_mib":49140,"mem_used_mib":3,"name":"NVIDIA RTX A6000","owner":null,"state":"free","util_pct":0}],"id":"lab-gpu-a","label":"Lab GPU A","status":"ok"}],"source":"demo","status":"ok","thresholds":{"busy_mem_mib":4000,"busy_util_pct":20}},"mode":"demo","model_pool":{"active":[{"client":"claude","enabled":true,"family":"claude","id":"claude","label":"Claude","model":"fable","roles":["worker","guard","scout"],"url":"https://claude.ai/settings/usage","vendor":"claude"},{"client":"codex","enabled":true,"family":"openai","id":"codex","label":"Codex","model":"gpt-6.2-astra","roles":["worker","guard","scout"],"url":"https://chatgpt.com/codex/settings/usage","vendor":"codex"},{"client":"agy","enabled":true,"family":"gemini","id":"agy_gemini","label":"AGY · Gemini","model":"gemini-4-neon-high","roles":["guard","scout"],"url":"https://one.google.com","vendor":"antigravity"},{"client":"agy","enabled":true,"family":"claude","id":"agy_claude","label":"AGY · Claude/GPT","model":"claude-opus-5-5-high","roles":["worker","guard","scout"],"url":"https://one.google.com","vendor":"antigravity"}],"configured":false,"floors":{"r5h":5.0,"r7d":5.0},"source":"demo","status":"ok","unused":[{"client":"devin","enabled":false,"family":"devin","id":"devin","label":"Devin","model":"default","roles":["worker","guard","scout"],"url":"https://app.devin.ai/settings","vendor":"devin"}]},"needs_you":[{"agent":"codex","id":"need-pane-w1:p3","observed_at":"2026-12-06T03:38:39+01:00","pane":"w1:p3","reason":"标签 need: 等拍板：W3 是否合并","source":"fleet","title":"评审措辞等你拍板","workspace":"w1","workspace_label":"demo 蜂巢"},{"block_key":"3","board":"demo/example#1","gate":"merge","generation":1,"id":"demo/example#1::demo-need-3","observed_at":"2026-12-06T03:38:39+01:00","reason":"等你拍板：演示硬闸是否放行","source":"board","title":"演示块 · 等拍板的合并","url":"https://example.invalid/demo/example/issues/1"}],"observed_at":"2026-12-06T03:38:39+01:00","plugins":[{"id":"demo-board","observed_at":"2026-12-06T03:38:39+01:00","section_count":2,"status":"ok","title":"演示面板 · demo panel"}],"projects":{"configured":true,"issue_url":"https://example.invalid/demo/projects/issues/1","projects":[{"id":"atlas-recon","name":"Atlas Recon","state":"active","summary":"Batch 04 converged at +1.4 dB PSNR; external validation queued.","updated_at":"2026-12-04","url":"https://example.invalid/demo/atlas/pull/12"},{"id":"drift-eval","name":"Drift Eval","state":"review","summary":"6-arm benchmark table merged into PR #19, ready for sign-off.","updated_at":"2026-12-04","url":"https://example.invalid/demo/drift/pull/19"},{"id":"patch-synth","name":"Patch Synth","state":"blocked","summary":"Awaiting hold-out split decision before locking final evaluation.","updated_at":"2026-12-03","url":"https://example.invalid/demo/patch/issues/7"},{"id":"pulse-lite","name":"Pulse Lite","state":"done","summary":"v1.2 zero-dependency telemetry panel shipped and verified.","updated_at":"2026-12-02","url":"https://example.invalid/demo/pulse/releases/v1.2"}],"source":"demo","status":"ok"},"quota":{"observed_at":"2026-12-06T03:38:39+01:00","reason":null,"status":"partial","vendors":[{"note":null,"status":"ok","vendor":"claude","windows":[{"name":"5h","observed_at":"2026-12-06T03:38:39+01:00","pct":72.0,"remaining_text":"72%","reset_at":"12-01 01:00"}]},{"note":null,"status":"ok","vendor":"codex","windows":[{"name":"日","observed_at":"2026-12-06T03:38:39+01:00","pct":41.0,"remaining_text":"41%","reset_at":"11-30 08:00"},{"name":"周","observed_at":"2026-12-06T03:38:39+01:00","pct":63.0,"remaining_text":"63%","reset_at":"12-05 08:00"}]},{"note":"未知 · 该版本的读取方式仅支持 macOS","status":"unavailable","vendor":"devin","windows":[]},{"note":null,"status":"ok","vendor":"antigravity","windows":[{"name":"周","observed_at":"2026-12-06T03:38:39+01:00","pct":18.0,"remaining_text":"18%","reset_at":"12-04 12:00"}]}]},"sources":{"boards":{"lane":"slow","observed_at":"2026-12-06T03:38:39+01:00","status":"ok","ttl":25.0},"config":{"lane":"slow","observed_at":"2026-12-06T03:38:39+01:00","status":"ok","ttl":60.0},"fleet":{"lane":"fast","observed_at":"2026-12-06T03:38:39+01:00","status":"ok","ttl":2.5},"gpus":{"lane":"fast","observed_at":"2026-12-06T03:38:39+01:00","status":"ok","ttl":60.0},"local":{"lane":"fast","observed_at":"2026-12-06T03:38:39+01:00","status":"ok","ttl":2.5},"model_pool":{"lane":"fast","observed_at":"2026-12-06T03:38:39+01:00","status":"ok","ttl":60.0},"plugins":{"lane":"slow","observed_at":"2026-12-06T03:38:39+01:00","status":"ok","ttl":60.0},"projects":{"lane":"fast","observed_at":"2026-12-06T03:38:39+01:00","status":"ok","ttl":60.0},"quota":{"lane":"slow","observed_at":"2026-12-06T03:38:39+01:00","status":"ok","ttl":90.0},"sessions":{"lane":"fast","observed_at":"2026-12-06T03:38:39+01:00","status":"ok","ttl":2.5},"tasks":{"lane":"fast","observed_at":"2026-12-06T03:38:39+01:00","status":"ok","ttl":2.5},"todo":{"lane":"fast","observed_at":"2026-12-06T03:38:39+01:00","status":"ok","ttl":60.0}},"task_status":{"count":0,"note":"","status":"unconfigured"},"todo":{"configured":true,"count":3,"status":"ok","url":"https://example.invalid/demo/todo/issues/1"},"version":"hive/1"};</script>
 <script>
 const TOKEN = '__WIZARD_TOKEN__';
 const REMOTE_READONLY = '__REMOTE_READONLY__' === 'true';
@@ -330,6 +358,15 @@ const I18N = {
     todo_link: n => n > 0 ? `Boss to-do (${n}) ↗` : 'Boss to-do ↗',
     proj_st_active: 'Active', proj_st_review: 'Review', proj_st_blocked: 'Blocked',
     proj_st_done: 'Done', proj_st_paused: 'Paused',
+    gpu_h3: 'GPU status', gpu_stale: 'stale', gpu_err: '! GPU status unavailable',
+    gpu_st_rogue: 'UNREGISTERED', gpu_st_claimed: 'CLAIMED', gpu_st_idle_locked: 'CLAIMED · IDLE',
+    gpu_st_free: 'FREE', gpu_rogue_tip: 'Busy without a gpu-registry lock',
+    gpu_sum_rogue: n => `${n} unregistered`, gpu_sum_claimed: n => `${n} claimed`,
+    gpu_sum_idle_locked: n => `${n} idle lock`, gpu_sum_free: n => `${n} free`,
+    gpu_r_ssh_unreachable: 'SSH unreachable', gpu_r_timeout: 'Timed out',
+    gpu_r_nvidia_smi_failed: 'nvidia-smi failed', gpu_r_nvidia_smi_missing: 'nvidia-smi not found',
+    gpu_r_no_gpus: 'No GPUs reported', gpu_r_transport_error: 'Connection error',
+    gpu_r_config_invalid: 'Config invalid', gpu_r_collector_failed: 'Collector failed',
     cpu_load: 'CPU load', io_pressure: 'IO pressure', gate_ok: 'PASS', gate_wait: 'THROTTLE',
     gate_ok_reason: 'Both within limits', unreadable: 'unreadable',
     no_reading: 'No reading', unknown: 'unknown', quota_off: 'swarm-quota not connected',
@@ -418,6 +455,15 @@ const I18N = {
     proj_empty: '暂无项目状态', proj_err: '! 项目状态读取失败',
     proj_stale: '旧数据', proj_manage: '编辑状态 ↗',
     todo_link: n => n > 0 ? `老板待办 (${n}) ↗` : '老板待办 ↗',
+    gpu_h3: 'GPU 状态 · GPUs', gpu_stale: '旧数据', gpu_err: '! GPU 状态不可用',
+    gpu_st_rogue: '未登记占卡', gpu_st_claimed: '已登记', gpu_st_idle_locked: '已锁低载',
+    gpu_st_free: '空闲', gpu_rogue_tip: '有负载但没有 gpu-registry 登记',
+    gpu_sum_rogue: n => `${n} 未登记`, gpu_sum_claimed: n => `${n} 已登记`,
+    gpu_sum_idle_locked: n => `${n} 锁而闲置`, gpu_sum_free: n => `${n} 空闲`,
+    gpu_r_ssh_unreachable: 'SSH 连不上', gpu_r_timeout: '超时',
+    gpu_r_nvidia_smi_failed: 'nvidia-smi 出错', gpu_r_nvidia_smi_missing: '未找到 nvidia-smi',
+    gpu_r_no_gpus: '没有读到 GPU', gpu_r_transport_error: '连接出错',
+    gpu_r_config_invalid: '配置有误', gpu_r_collector_failed: '采集失败',
     proj_st_active: '推进中', proj_st_review: '待拍板', proj_st_blocked: '阻塞',
     proj_st_done: '已完成', proj_st_paused: '暂停',
     cpu_load: 'CPU 负载', io_pressure: 'IO 压力', gate_ok: '放行', gate_wait: '限流',
@@ -620,6 +666,8 @@ function applyStaticLang() {
   setTxt('pulse-h3', t('pulse_h3'));
   setTxt('fuel-h3', t('fuel_h3'));
   setTxt('mp-h3', t('mp_h3'));
+  const gp = document.getElementById('gpu-panel');
+  if (gp && gp.setAttribute) gp.setAttribute('aria-label', t('gpu_h3'));
   setTxt('hive-h2-txt', t('hive_h2'));
   setTxt('hive-refresh', t('hive_refresh'));
   setTxt('secondary-summary', t('secondary_summary'));
@@ -774,7 +822,7 @@ async function pollHive(force) {
 
 function renderHive(d) {
   document.getElementById('hive-mode').textContent = d.mode === 'demo' ? t('mode_demo') : t('mode_live');
-  renderProjects(d); renderDock(d); renderPulse(d.gate); renderFuel(d.quota); renderModelPool(d);
+  renderProjects(d); renderGpus(d); renderDock(d); renderPulse(d.gate); renderFuel(d.quota); renderModelPool(d);
   lastData = d; renderBoards(d); renderChambers(d); renderSecondary(d);
   const c = d.coverage || {}, bits = [];
   bits.push(c.panes && c.panes.connected ? t('cov_panes_on') : t('cov_panes_off'));
@@ -931,6 +979,74 @@ function renderProjects(d) {
   withFocus(panel, () => panel.replaceChildren(...nodes));
 }
 
+const GPU_STATES = ['rogue', 'claimed', 'idle_locked', 'free'];
+const gpuNum = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+const gpuGb = v => gpuNum(v) == null ? '?' : (v / 1024).toFixed(1);
+const gpuAge = h => gpuNum(h) == null ? '' : h < 1 ? Math.round(h * 60) + 'm'
+  : h < 48 ? h.toFixed(1) + 'h' : Math.round(h / 24) + 'd';
+const gpuReason = r => typeof r === 'string' && mpOwn(I18N.en, 'gpu_r_' + r) ? t('gpu_r_' + r) : t('gpu_r_transport_error');
+function gpuCard(g) {
+  const st = GPU_STATES.includes(g.state) ? g.state : 'free';
+  const card = $('article', 'gpu-card gs-' + st), top = $('div', 'gpu-top');
+  top.append($('span', 'gpu-idx', 'GPU ' + (gpuNum(g.index) ?? '?')),
+             $('span', 'gpu-model', String(g.name || '').replace(/^NVIDIA\s+/i, '').replace(/^GeForce\s+/i, '')));
+  const used = gpuNum(g.mem_used_mib), total = gpuNum(g.mem_total_mib), util = gpuNum(g.util_pct);
+  const track = $('div', 'gpu-track'), fill = $('div', 'gpu-fill');
+  fill.style.width = (used != null && total ? Math.min(100, 100 * used / total) : 0).toFixed(1) + '%';
+  track.append(fill);
+  const nums = $('div', 'gpu-nums');
+  nums.append($('span', '', `${gpuGb(used)} / ${gpuGb(total)} GB`), $('span', '', util == null ? '?' : util + '%'));
+  const foot = $('div', 'gpu-foot'), badge = $('span', 'gpu-badge', t('gpu_st_' + st));
+  foot.append(badge);
+  const o = g.owner && typeof g.owner === 'object' ? g.owner : null;
+  if (st === 'rogue') badge.title = t('gpu_rogue_tip');
+  if (o && (st === 'claimed' || st === 'idle_locked')) {
+    const who = $('span', 'gpu-owner', o.project || o.name || '');
+    const tip = [o.project, o.name, o.department].filter(Boolean).join(' · ');
+    if (tip) who.title = tip;
+    foot.append(who);
+    if (st === 'idle_locked' && gpuAge(o.age_hours)) foot.append($('span', 'gpu-age', gpuAge(o.age_hours)));
+  }
+  card.append(top, track, nums, foot);
+  return card;
+}
+function renderGpus(d) {
+  const panel = document.getElementById('gpu-panel'), g = d.gpus || {};
+  if (!g.configured || g.status === 'unavailable' || !['ok', 'partial', 'error'].includes(g.status)) {
+    if (!sectionChanged('gpus', 'hidden')) return;
+    panel.hidden = true;
+    panel.replaceChildren();
+    return;
+  }
+  const hosts = mpList(g.hosts);
+  const sig = JSON.stringify([LANG, g.status, !!g.stale, g.reason || '', hosts]);
+  if (!sectionChanged('gpus', sig)) return;
+  if (panel.setAttribute) panel.setAttribute('aria-label', t('gpu_h3'));
+  const head = $('div', 'gpu-head');
+  head.append($('h3', '', t('gpu_h3')));
+  if (g.stale) head.append($('span', 'pill', t('gpu_stale')));
+  const nodes = [head];
+  if (!hosts.length) nodes.push($('div', 'gpu-err', t('gpu_err') + ' · ' + gpuReason(g.reason)));
+  for (const h of hosts) {
+    const box = $('div', 'gpu-host'), hh = $('div', 'gpu-host-head'), sum = $('span', 'gpu-sum');
+    hh.append($('span', 'gpu-host-name', h.label || h.id || '?'), sum);
+    box.append(hh);
+    if (h.status !== 'ok') {
+      box.append($('div', 'gpu-err', '! ' + gpuReason(h.reason)));
+    } else {
+      const counts = h.counts && typeof h.counts === 'object' ? h.counts : {};
+      const parts = GPU_STATES.filter(s => gpuNum(counts[s])).map(s => $('span', s === 'rogue' ? 'hot' : '', t('gpu_sum_' + s, counts[s])));
+      parts.forEach((p, i) => { if (i) sum.append(' · '); sum.append(p); });
+      const grid = $('div', 'gpu-grid');
+      for (const gpu of mpList(h.gpus)) if (gpu && typeof gpu === 'object') grid.append(gpuCard(gpu));
+      box.append(grid);
+    }
+    nodes.push(box);
+  }
+  panel.hidden = false;
+  panel.replaceChildren(...nodes);
+}
+
 function renderDock(d) {
   const dock = document.getElementById('needs-dock'), items = d.needs_you || [];
   if (!items.length) {
@@ -1021,7 +1137,7 @@ function fuelRow(v) {
       const segs = $('span', 'segs' + (win.pct == null ? '' : win.pct < 20 ? ' bad' : win.pct < 50 ? ' warn' : ''));
       for (let i = 0; i < 10; i++) segs.append($('i', 'seg' + (win.pct != null && i < Math.round(win.pct / 10) ? ' on' : '')));
       line.append(segs, $('b', 'gval', trData(win.remaining_text) || '—'), $('span', 'fuel-note', trData(win.name) || ''));
-      w.append(line, $('div', 'fuel-meta', t('fuel_meta', win.reset_at ? trData(win.reset_at) : t('unknown'), win.observed_at ? trData(win.observed_at) : t('unknown'))));
+      w.append(line, $('div', 'fuel-meta', t('fuel_meta', win.reset_at ? trData(win.reset_at) : t('unknown'), shortTime(win.observed_at) || t('unknown'))));
     }
   }
   row.append(w);
