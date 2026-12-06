@@ -1585,30 +1585,44 @@ def read_queen_claim(ctx):
     return claim
 
 
+def _crown(b, claim):
+    b["role"], b["role_label"] = "coordinator", "蜂后"
+    b["name"] = claim.get("name") or "蜂后 · 在岗"
+    if claim.get("model"):
+        b["model"] = claim["model"]
+    if claim.get("reported_at"):
+        b["queen_reported_at"] = claim["reported_at"]
+
+
+def _pid_alive_as_claimed(pid, want, proc_dir):
+    if want is None:
+        return True
+    try:
+        stat = (Path(proc_dir) / str(pid) / "stat").read_text()
+        return int(stat.rpartition(")")[2].split()[19]) == want
+    except (OSError, ValueError, IndexError):
+        return False
+
+
 def apply_queen_claim(bees, claim, proc_dir="/proc"):
-    """Crown the live local process named by the claim; refuse on PID reuse."""
+    """Crown the live local process named by the claim; refuse on PID reuse.
+    When no PID matches (queen restarted), fall back to the bee on the claim's
+    stable Herdr pane anchor, if any bee exposes that pane."""
     if not claim:
         return bees
     pid = claim["pid"]
     for b in bees:
-        if b.get("source") != "local_proc" or b.get("pid") != pid:
-            continue
-        want = claim.get("pid_starttime")
-        if want is not None:
-            try:
-                stat = (Path(proc_dir) / str(pid) / "stat").read_text()
-                got = int(stat.rpartition(")")[2].split()[19])
-            except (OSError, ValueError, IndexError):
+        if b.get("source") == "local_proc" and b.get("pid") == pid:
+            if _pid_alive_as_claimed(pid, claim.get("pid_starttime"), proc_dir):
+                _crown(b, claim)
                 return bees
-            if got != want:
-                return bees
-        b["role"], b["role_label"] = "coordinator", "蜂后"
-        b["name"] = claim.get("name") or "蜂后 · 在岗"
-        if claim.get("model"):
-            b["model"] = claim["model"]
-        if claim.get("reported_at"):
-            b["queen_reported_at"] = claim["reported_at"]
-        break
+            break
+    pane = claim.get("herdr_pane")
+    if isinstance(pane, str) and pane:
+        for b in bees:
+            if b.get("pane") == pane:
+                _crown(b, claim)
+                break
     return bees
 
 
