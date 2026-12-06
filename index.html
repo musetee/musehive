@@ -123,6 +123,32 @@ a.proj-name:hover { color:var(--accent); } a.proj-name:focus-visible { outline:2
 .proj-summary { color:#d6dcd3; font-size:12px; line-height:1.45; overflow-wrap:anywhere; }
 .proj-err { color:var(--amber); font-size:11px; margin-top:10px; }
 .proj-empty { color:var(--sub); font-size:11px; margin-top:10px; }
+.gpu-panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:16px; }
+.gpu-head { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+.gpu-head h3 { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--sub); margin:0; font-weight:500; }
+.gpu-host + .gpu-host { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; }
+.gpu-host-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; margin-top:10px; }
+.gpu-host-name { font-weight:600; font-size:13px; color:var(--text); }
+.gpu-sum { font:10px ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--sub); }
+.gpu-sum .hot { color:#ff8a7d; font-weight:600; }
+.gpu-err { color:var(--amber); font-size:11px; margin-top:8px; }
+.gpu-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(176px,1fr)); gap:8px; margin-top:10px; }
+.gpu-card { border:1px solid var(--line); background:var(--code); border-radius:8px; padding:9px 11px; min-width:0; display:flex; flex-direction:column; gap:6px; }
+.gpu-top { display:flex; align-items:baseline; gap:7px; min-width:0; font-size:12px; }
+.gpu-idx { font-weight:600; color:var(--text); white-space:nowrap; }
+.gpu-model { color:var(--sub); font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.gpu-track { height:6px; background:#2a3129; border-radius:99px; overflow:hidden; }
+.gpu-fill { height:100%; background:var(--green); border-radius:99px; }
+.gpu-nums { display:flex; justify-content:space-between; gap:8px; font:10px ui-monospace,SFMono-Regular,Consolas,monospace; color:#d6dcd3; }
+.gpu-foot { display:flex; align-items:center; flex-wrap:wrap; gap:4px 6px; min-width:0; font-size:11px; }
+.gpu-badge { font:600 9px ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing:.4px; border:1px solid var(--line); border-radius:4px; padding:2px 6px; white-space:nowrap; color:var(--sub); }
+.gpu-owner { color:#d6dcd3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex:1 1 64px; }
+.gpu-age { color:var(--sub); font:10px ui-monospace,SFMono-Regular,Consolas,monospace; white-space:nowrap; margin-left:auto; }
+.gs-claimed .gpu-badge { color:var(--green); border-color:#40533a; }
+.gs-idle_locked { border-color:#554420; background:#1d180d; } .gs-idle_locked .gpu-badge { color:#e8c98a; border-color:#554420; } .gs-idle_locked .gpu-fill { background:var(--amber); }
+.gs-rogue { border:2px solid #e0564a; background:#2a1311; box-shadow:0 0 0 1px #e0564a33, 0 0 14px #e0564a33; }
+.gs-rogue .gpu-badge { color:#fff; background:#d9443a; border-color:#d9443a; } .gs-rogue .gpu-fill { background:#ff6b5e; } .gs-rogue .gpu-owner { color:#ffb2a9; }
+.gs-free { opacity:.8; } .gs-free .gpu-fill { background:#5d6a5a; }
 .telemetry { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:28px; }
 .tcard { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; min-width:0; }
 .tcard h3 { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--sub); margin:0 0 10px; font-weight:500; }
@@ -218,7 +244,7 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
   .ny-card { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; overflow-wrap:anywhere; }
   .ny-card > :first-child { justify-self:start; white-space:normal; }
   .ny-card > div { grid-column:1 / -1; grid-row:2; }
-  .ny-meta { white-space:normal; } .proj-grid { grid-template-columns:1fr; } .fuel-row { grid-template-columns:70px 1fr; } .drawer { width:min(340px,96vw); }
+  .ny-meta { white-space:normal; } .proj-grid { grid-template-columns:1fr; } .gpu-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .fuel-row { grid-template-columns:70px 1fr; } .drawer { width:min(340px,96vw); }
   .head { flex-wrap:wrap; } .act { margin-left:36px; } .txt { flex-basis:calc(100% - 40px); } .cmd { flex-wrap:wrap; } .cmd code { flex-basis:100%; }
   .member-top { min-height:108px; } footer { font-size:9px; } }
 </style>
@@ -253,6 +279,7 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
   </section>
   <section id="swarm-view" aria-label="Living pixel-bee hive cockpit" hidden>
     <section class="proj-panel" id="projects-panel" aria-label="Project status" hidden></section>
+    <section class="gpu-panel" id="gpu-panel" aria-label="GPU status" hidden></section>
     <div class="dock dock-calm" id="needs-dock" role="status">Reading hive…</div>
     <div class="telemetry">
       <div class="tcard"><h3 id="pulse-h3">Load &amp; IO · Gate</h3><div id="pulse-body"><div class="fuel-note">collecting…</div></div></div>
@@ -330,6 +357,15 @@ const I18N = {
     todo_link: n => n > 0 ? `Boss to-do (${n}) ↗` : 'Boss to-do ↗',
     proj_st_active: 'Active', proj_st_review: 'Review', proj_st_blocked: 'Blocked',
     proj_st_done: 'Done', proj_st_paused: 'Paused',
+    gpu_h3: 'GPU status', gpu_stale: 'stale', gpu_err: '! GPU status unavailable',
+    gpu_st_rogue: 'UNREGISTERED', gpu_st_claimed: 'CLAIMED', gpu_st_idle_locked: 'CLAIMED · IDLE',
+    gpu_st_free: 'FREE', gpu_rogue_tip: 'Busy without a gpu-registry lock',
+    gpu_sum_rogue: n => `${n} unregistered`, gpu_sum_claimed: n => `${n} claimed`,
+    gpu_sum_idle_locked: n => `${n} idle lock`, gpu_sum_free: n => `${n} free`,
+    gpu_r_ssh_unreachable: 'SSH unreachable', gpu_r_timeout: 'Timed out',
+    gpu_r_nvidia_smi_failed: 'nvidia-smi failed', gpu_r_nvidia_smi_missing: 'nvidia-smi not found',
+    gpu_r_no_gpus: 'No GPUs reported', gpu_r_transport_error: 'Connection error',
+    gpu_r_config_invalid: 'Config invalid', gpu_r_collector_failed: 'Collector failed',
     cpu_load: 'CPU load', io_pressure: 'IO pressure', gate_ok: 'PASS', gate_wait: 'THROTTLE',
     gate_ok_reason: 'Both within limits', unreadable: 'unreadable',
     no_reading: 'No reading', unknown: 'unknown', quota_off: 'swarm-quota not connected',
@@ -418,6 +454,15 @@ const I18N = {
     proj_empty: '暂无项目状态', proj_err: '! 项目状态读取失败',
     proj_stale: '旧数据', proj_manage: '编辑状态 ↗',
     todo_link: n => n > 0 ? `老板待办 (${n}) ↗` : '老板待办 ↗',
+    gpu_h3: 'GPU 状态 · GPUs', gpu_stale: '旧数据', gpu_err: '! GPU 状态不可用',
+    gpu_st_rogue: '未登记占卡', gpu_st_claimed: '已登记', gpu_st_idle_locked: '已锁低载',
+    gpu_st_free: '空闲', gpu_rogue_tip: '有负载但没有 gpu-registry 登记',
+    gpu_sum_rogue: n => `${n} 未登记`, gpu_sum_claimed: n => `${n} 已登记`,
+    gpu_sum_idle_locked: n => `${n} 锁而闲置`, gpu_sum_free: n => `${n} 空闲`,
+    gpu_r_ssh_unreachable: 'SSH 连不上', gpu_r_timeout: '超时',
+    gpu_r_nvidia_smi_failed: 'nvidia-smi 出错', gpu_r_nvidia_smi_missing: '未找到 nvidia-smi',
+    gpu_r_no_gpus: '没有读到 GPU', gpu_r_transport_error: '连接出错',
+    gpu_r_config_invalid: '配置有误', gpu_r_collector_failed: '采集失败',
     proj_st_active: '推进中', proj_st_review: '待拍板', proj_st_blocked: '阻塞',
     proj_st_done: '已完成', proj_st_paused: '暂停',
     cpu_load: 'CPU 负载', io_pressure: 'IO 压力', gate_ok: '放行', gate_wait: '限流',
@@ -620,6 +665,8 @@ function applyStaticLang() {
   setTxt('pulse-h3', t('pulse_h3'));
   setTxt('fuel-h3', t('fuel_h3'));
   setTxt('mp-h3', t('mp_h3'));
+  const gp = document.getElementById('gpu-panel');
+  if (gp && gp.setAttribute) gp.setAttribute('aria-label', t('gpu_h3'));
   setTxt('hive-h2-txt', t('hive_h2'));
   setTxt('hive-refresh', t('hive_refresh'));
   setTxt('secondary-summary', t('secondary_summary'));
@@ -774,7 +821,7 @@ async function pollHive(force) {
 
 function renderHive(d) {
   document.getElementById('hive-mode').textContent = d.mode === 'demo' ? t('mode_demo') : t('mode_live');
-  renderProjects(d); renderDock(d); renderPulse(d.gate); renderFuel(d.quota); renderModelPool(d);
+  renderProjects(d); renderGpus(d); renderDock(d); renderPulse(d.gate); renderFuel(d.quota); renderModelPool(d);
   lastData = d; renderBoards(d); renderChambers(d); renderSecondary(d);
   const c = d.coverage || {}, bits = [];
   bits.push(c.panes && c.panes.connected ? t('cov_panes_on') : t('cov_panes_off'));
@@ -929,6 +976,74 @@ function renderProjects(d) {
   }
   panel.hidden = false;
   withFocus(panel, () => panel.replaceChildren(...nodes));
+}
+
+const GPU_STATES = ['rogue', 'claimed', 'idle_locked', 'free'];
+const gpuNum = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+const gpuGb = v => gpuNum(v) == null ? '?' : (v / 1024).toFixed(1);
+const gpuAge = h => gpuNum(h) == null ? '' : h < 1 ? Math.round(h * 60) + 'm'
+  : h < 48 ? h.toFixed(1) + 'h' : Math.round(h / 24) + 'd';
+const gpuReason = r => typeof r === 'string' && mpOwn(I18N.en, 'gpu_r_' + r) ? t('gpu_r_' + r) : t('gpu_r_transport_error');
+function gpuCard(g) {
+  const st = GPU_STATES.includes(g.state) ? g.state : 'free';
+  const card = $('article', 'gpu-card gs-' + st), top = $('div', 'gpu-top');
+  top.append($('span', 'gpu-idx', 'GPU ' + (gpuNum(g.index) ?? '?')),
+             $('span', 'gpu-model', String(g.name || '').replace(/^NVIDIA\s+/i, '').replace(/^GeForce\s+/i, '')));
+  const used = gpuNum(g.mem_used_mib), total = gpuNum(g.mem_total_mib), util = gpuNum(g.util_pct);
+  const track = $('div', 'gpu-track'), fill = $('div', 'gpu-fill');
+  fill.style.width = (used != null && total ? Math.min(100, 100 * used / total) : 0).toFixed(1) + '%';
+  track.append(fill);
+  const nums = $('div', 'gpu-nums');
+  nums.append($('span', '', `${gpuGb(used)} / ${gpuGb(total)} GB`), $('span', '', util == null ? '?' : util + '%'));
+  const foot = $('div', 'gpu-foot'), badge = $('span', 'gpu-badge', t('gpu_st_' + st));
+  foot.append(badge);
+  const o = g.owner && typeof g.owner === 'object' ? g.owner : null;
+  if (st === 'rogue') badge.title = t('gpu_rogue_tip');
+  if (o && (st === 'claimed' || st === 'idle_locked')) {
+    const who = $('span', 'gpu-owner', o.project || o.name || '');
+    const tip = [o.project, o.name, o.department].filter(Boolean).join(' · ');
+    if (tip) who.title = tip;
+    foot.append(who);
+    if (st === 'idle_locked' && gpuAge(o.age_hours)) foot.append($('span', 'gpu-age', gpuAge(o.age_hours)));
+  }
+  card.append(top, track, nums, foot);
+  return card;
+}
+function renderGpus(d) {
+  const panel = document.getElementById('gpu-panel'), g = d.gpus || {};
+  if (!g.configured || g.status === 'unavailable' || !['ok', 'partial', 'error'].includes(g.status)) {
+    if (!sectionChanged('gpus', 'hidden')) return;
+    panel.hidden = true;
+    panel.replaceChildren();
+    return;
+  }
+  const hosts = mpList(g.hosts);
+  const sig = JSON.stringify([LANG, g.status, !!g.stale, g.reason || '', hosts]);
+  if (!sectionChanged('gpus', sig)) return;
+  if (panel.setAttribute) panel.setAttribute('aria-label', t('gpu_h3'));
+  const head = $('div', 'gpu-head');
+  head.append($('h3', '', t('gpu_h3')));
+  if (g.stale) head.append($('span', 'pill', t('gpu_stale')));
+  const nodes = [head];
+  if (!hosts.length) nodes.push($('div', 'gpu-err', t('gpu_err') + ' · ' + gpuReason(g.reason)));
+  for (const h of hosts) {
+    const box = $('div', 'gpu-host'), hh = $('div', 'gpu-host-head'), sum = $('span', 'gpu-sum');
+    hh.append($('span', 'gpu-host-name', h.label || h.id || '?'), sum);
+    box.append(hh);
+    if (h.status !== 'ok') {
+      box.append($('div', 'gpu-err', '! ' + gpuReason(h.reason)));
+    } else {
+      const counts = h.counts && typeof h.counts === 'object' ? h.counts : {};
+      const parts = GPU_STATES.filter(s => gpuNum(counts[s])).map(s => $('span', s === 'rogue' ? 'hot' : '', t('gpu_sum_' + s, counts[s])));
+      parts.forEach((p, i) => { if (i) sum.append(' · '); sum.append(p); });
+      const grid = $('div', 'gpu-grid');
+      for (const gpu of mpList(h.gpus)) if (gpu && typeof gpu === 'object') grid.append(gpuCard(gpu));
+      box.append(grid);
+    }
+    nodes.push(box);
+  }
+  panel.hidden = false;
+  panel.replaceChildren(...nodes);
 }
 
 function renderDock(d) {

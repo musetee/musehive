@@ -913,6 +913,100 @@ def _demo_projects(ctx):
                              "projects_script": BUILTIN_QUOTA.with_name("project_status.py")})
 
 
+GPU_STATES = ("rogue", "claimed", "idle_locked", "free")
+GPU_HOST_REASONS = ("ssh_unreachable", "timeout", "nvidia_smi_failed",
+                    "nvidia_smi_missing", "no_gpus", "transport_error")
+GPU_SOURCES = ("config", "demo")
+MAX_GPU_HOSTS, MAX_GPUS = 8, 16
+GPU_TIMEOUT = 40.0
+
+
+def _gpu_num(v, hi):
+    """A non-negative int no larger than `hi`, else None."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v < 0:
+        return None
+    return int(min(v, hi))
+
+
+def _gpu_word(v, limit=48):
+    """A display word with no path or home fragments."""
+    s = one_line(scrub_home(v), limit) if isinstance(v, str) else ""
+    return "" if re.search(r"[/\\~]", s) else s
+
+
+def clean_gpu(raw):
+    idx = _gpu_num(raw.get("index"), 255)
+    if idx is None or raw.get("state") not in GPU_STATES:
+        return None
+    owner, ro = None, raw.get("owner")
+    if isinstance(ro, dict):
+        age = ro.get("age_hours")
+        owner = {"project": _gpu_word(ro.get("project")), "name": _gpu_word(ro.get("name")),
+                 "department": _gpu_word(ro.get("department"), 32),
+                 "age_hours": round(float(age), 1) if not isinstance(age, bool)
+                 and isinstance(age, (int, float)) and 0 <= age < 1e6 else None}
+    return {"index": idx, "name": _gpu_word(raw.get("name"), 40),
+            "mem_used_mib": _gpu_num(raw.get("mem_used_mib"), 10**7),
+            "mem_total_mib": _gpu_num(raw.get("mem_total_mib"), 10**7),
+            "util_pct": _gpu_num(raw.get("util_pct"), 100),
+            "state": raw["state"], "owner": owner}
+
+
+def clean_gpu_host(raw):
+    hid = raw.get("id")
+    if not isinstance(hid, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", hid):
+        return None
+    label = _gpu_word(raw.get("label"), 40) or hid
+    if raw.get("status") != "ok":
+        reason = raw.get("reason")
+        return {"id": hid, "label": label, "status": "error",
+                "reason": reason if reason in GPU_HOST_REASONS else "transport_error",
+                "gpus": [], "counts": dict.fromkeys(GPU_STATES, 0)}
+    gpus = [g for r in (raw.get("gpus") or [])[:MAX_GPUS]
+            if isinstance(r, dict) and (g := clean_gpu(r))]
+    counts = dict.fromkeys(GPU_STATES, 0)
+    for g in gpus:
+        counts[g["state"]] += 1
+    return {"id": hid, "label": label, "status": "ok", "gpus": gpus, "counts": counts}
+
+
+def collect_gpus(ctx):
+    """Optional GPU strip via `scripts/gpu_status.py list --hive-json` (read-only).
+    Script deleted or config missing: unavailable, never an error. Only allowlisted
+    keys pass; no ssh alias, directory or raw error text reaches the page."""
+    idle = {"status": "unavailable", "configured": False, "hosts": []}
+    script = ctx.get("gpu_script")
+    if not script or not Path(str(script)).is_file():
+        return idle
+    argv = [sys.executable, str(script), "list", "--hive-json", *ctx.get("gpu_args", ())]
+    try:
+        data = json.loads(ctx["run"](argv, timeout=GPU_TIMEOUT))
+    except Exception as e:                           # noqa: BLE001
+        raise RuntimeError(f"gpu status script failed ({type(e).__name__})") from None
+    if not isinstance(data, dict) or data.get("status") not in ("ok", "partial", "error"):
+        return idle
+    if data.get("status") == "error" and not data.get("hosts"):
+        detail = _gpu_word(data.get("detail"), 120)
+        return {"status": "error", "configured": True, "hosts": [],
+                "reason": "config_invalid", **({"detail": detail} if detail else {})}
+    hosts = [h for r in (data.get("hosts") or [])[:MAX_GPU_HOSTS]
+             if isinstance(r, dict) and (h := clean_gpu_host(r))]
+    ok = sum(1 for h in hosts if h["status"] == "ok")
+    th = data.get("thresholds") if isinstance(data.get("thresholds"), dict) else {}
+    return {"status": "ok" if hosts and ok == len(hosts) else ("partial" if ok else "error"),
+            "configured": True,
+            "source": data.get("source") if data.get("source") in GPU_SOURCES else "config",
+            "thresholds": {"busy_mem_mib": _gpu_num(th.get("busy_mem_mib"), 10**7),
+                           "busy_util_pct": _gpu_num(th.get("busy_util_pct"), 100)},
+            "hosts": hosts}
+
+
+def _demo_gpus(ctx):
+    """The script's built-in public demo host: --demo never reads local config or ssh."""
+    return collect_gpus({"run": default_run, "gpu_args": ["--demo"],
+                         "gpu_script": BUILTIN_QUOTA.with_name("gpu_status.py")})
+
+
 MODEL_POOL_KEYS = ("status", "configured", "source", "reason", "floors", "active", "unused")
 MODEL_POOL_SOURCES = ("config", "builtin", "demo")
 
@@ -1729,11 +1823,21 @@ class HiveCache:
                         "reason": "项目状态读取失败（请检查 gh/网络）"}
         else:
             projects = {"status": "unavailable", "configured": False, "projects": []}
+        gpu_snap, gpu_v = snap.get("gpus"), val.get("gpus")
+        if isinstance(gpu_v, dict):
+            gpus = copy.deepcopy(gpu_v)
+            if gpu_snap and gpu_snap["error"]:
+                gpus["stale"] = True
+        elif gpu_snap and gpu_snap["error"]:
+            gpus = {"status": "error", "configured": True, "hosts": [],
+                    "reason": "collector_failed"}
+        else:
+            gpus = {"status": "unavailable", "configured": False, "hosts": []}
         todo_v = val.get("todo")
         todo = copy.deepcopy(todo_v) if isinstance(todo_v, dict) else {
             "status": "unavailable", "configured": False, "count": 0, "url": None}
         content = {"needs_you": needs_you, "bees": bees, "boards": boards,
-                   "projects": projects, "todo": todo,
+                   "projects": projects, "todo": todo, "gpus": gpus,
                    "gate": gate, "quota": quota,
                    "model_pool": val.get("model_pool") or {"status": "unavailable"},
                    "config": config, "plugins": plugins, "coverage": coverage,
@@ -1871,6 +1975,7 @@ def default_ctx(roster=None, env=None):
             "quota_script": find_quota_script(env),
             "todo_script": BUILTIN_QUOTA.with_name("boss_todo.py"),
             "projects_script": BUILTIN_QUOTA.with_name("project_status.py"),
+            "gpu_script": BUILTIN_QUOTA.with_name("gpu_status.py"),
             "model_pool_script": BUILTIN_QUOTA.with_name("model_pool.py"),
             "status_script": find_status_script(env)}
 
@@ -1891,6 +1996,7 @@ def live_cache(roster=None, demo=False, env=None):
             "projects": {"fn": _demo_projects, "ttl": SLOW_TTL, "pool": "fast"},
             "todo": {"fn": _demo_todo, "ttl": SLOW_TTL, "pool": "fast"},
             "model_pool": {"fn": _demo_model_pool, "ttl": SLOW_TTL, "pool": "fast"},
+            "gpus": {"fn": _demo_gpus, "ttl": SLOW_TTL, "pool": "fast"},
         }, ctx=ctx, demo=True)
     ctx = default_ctx(roster, env=env)
     return HiveCache({
@@ -1905,4 +2011,5 @@ def live_cache(roster=None, demo=False, env=None):
         "projects": {"fn": collect_projects, "ttl": BOARD_TTL, "pool": "slow"},
         "todo": {"fn": collect_todo, "ttl": BOARD_TTL, "pool": "slow"},
         "model_pool": {"fn": collect_model_pool, "ttl": SLOW_TTL, "pool": "fast"},
+        "gpus": {"fn": collect_gpus, "ttl": BOARD_TTL, "pool": "slow"},
     }, ctx=ctx)

@@ -976,11 +976,12 @@ for (const g of ['recheck', 'summary', 'main', 'bar', 'done']) global[g] = el('d
 let responder = async () => { throw new Error('fetch stub not set'); };
 global.fetch = (...a) => responder(...a);
 const api = new Function(src + `; return {
-  renderProjects, renderDock, calmDockText, renderSecondary, expandPlugin, collapsePlugin,
+  renderProjects, renderGpus, renderDock, calmDockText, renderSecondary, expandPlugin, collapsePlugin,
   pluginDetails, setPayload: v => { lastPayload = v; }, pollHive, hive,
   renderBoards, renderHive, renderChambers, renderFuel,
   setLang, getLang, trData, openDrawer, openBlockDrawer, closeDrawer, view,
   projectsPanel: () => document.getElementById('projects-panel'),
+  gpuPanel: () => document.getElementById('gpu-panel'),
   dock: () => document.getElementById('needs-dock'),
   boardStrip: () => document.getElementById('board-strip'),
   chambers: () => document.getElementById('chambers'),
