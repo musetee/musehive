@@ -20,6 +20,10 @@ def default_queen_file():
     return Path(os.environ.get("MUSEHIVE_QUEEN_FILE") or state_home() / "muse-swarm" / "queen.json")
 
 
+def default_subqueens_file():
+    return Path(os.environ.get("MUSEHIVE_SUBQUEENS_FILE") or state_home() / "muse-swarm" / "subqueens.json")
+
+
 # ---------- step 1: queen crown ----------
 def read_stat(pid, proc="/proc"):
     try:
@@ -74,15 +78,8 @@ def herdr_anchor(env=None):
     return tuple((env.get(k) or "").strip() or None for k in ("HERDR_PANE_ID", "HERDR_TAB_ID"))
 
 
-def write_queen_claim(queen_file, pid=None, model=None, name="蜂后 · 在岗", proc="/proc", env=None):
-    """Returns (status, claim). status: written | unchanged | not_found."""
-    queen_file = Path(queen_file)
-    st = read_stat(pid, proc) if pid else None
-    if not st:
-        return ("unchanged" if load_json(queen_file).get("pid") else "not_found"), load_json(queen_file) or None
-    old = load_json(queen_file)
-    if model is None and old.get("pid") == pid and old.get("model"):
-        model = old["model"]
+def proc_identity(pid, st, proc="/proc"):
+    """(client, starttime) of a live pid whose stat fields are st."""
     client = proc_client(pid, proc)
     if not client:
         try:
@@ -93,15 +90,36 @@ def write_queen_claim(queen_file, pid=None, model=None, name="蜂后 · 在岗",
         starttime = int(st[19])
     except (ValueError, IndexError, TypeError):
         starttime = None
+    return client, starttime
+
+
+def now_utc():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def atomic_write_json(path, data, prefix):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=prefix)
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def write_queen_claim(queen_file, pid=None, model=None, name="蜂后 · 在岗", proc="/proc", env=None):
+    """Returns (status, claim). status: written | unchanged | not_found."""
+    queen_file = Path(queen_file)
+    st = read_stat(pid, proc) if pid else None
+    if not st:
+        return ("unchanged" if load_json(queen_file).get("pid") else "not_found"), load_json(queen_file) or None
+    old = load_json(queen_file)
+    if model is None and old.get("pid") == pid and old.get("model"):
+        model = old["model"]
+    client, starttime = proc_identity(pid, st, proc)
     pane, tab = herdr_anchor(env)
     claim = {"pid": pid, "pid_starttime": starttime, "client": client, "model": model, "name": name,
-             "herdr_pane": pane, "herdr_tab": tab,
-             "reported_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
-    queen_file.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=queen_file.parent, prefix=".queen-")
-    with os.fdopen(fd, "w") as f:
-        json.dump(claim, f, ensure_ascii=False)
-    os.replace(tmp, queen_file)
+             "herdr_pane": pane, "herdr_tab": tab, "reported_at": now_utc()}
+    atomic_write_json(queen_file, claim, ".queen-")
     return "written", claim
 
 
@@ -127,6 +145,70 @@ def is_current_queen(queen_file, env=None, start_pid=None, proc="/proc"):
     if want is not None and (not st or st[19] != str(want)):
         return False, f"pid {me} reused (starttime differs from claim)", claim
     return True, f"pid {me} + starttime match claim", claim
+
+
+# ---------- sub-queens (分蜂后): one badge per pane, never touches queen.json ----------
+def pid_alive(pid, starttime, proc="/proc"):
+    st = read_stat(pid, proc) if pid else None
+    return bool(st) and (starttime is None or st[19] == str(starttime))
+
+
+def write_subqueen_claim(subqueens_file, project, pid=None, model=None, name=None, proc="/proc", env=None):
+    """Claim a sub-queen badge keyed by Herdr pane (else pid:<pid>). Returns (status, claim)."""
+    pane, tab = herdr_anchor(env)
+    st = read_stat(pid, proc) if pid else None
+    if not pane and not st:
+        return "not_found", None
+    client, starttime = proc_identity(pid, st, proc) if st else (None, None)
+    entries = {k: v for k, v in load_json(subqueens_file).items()
+               if isinstance(v, dict) and (not k.startswith("pid:")
+                                           or pid_alive(v.get("pid"), v.get("pid_starttime"), proc))}
+    key = pane or f"pid:{pid}"
+    if model is None and (entries.get(key) or {}).get("model"):
+        model = entries[key]["model"]
+    claim = {"project": project, "name": name or f"分蜂后 · {project}", "pid": pid if st else None,
+             "pid_starttime": starttime, "client": client, "model": model,
+             "herdr_pane": pane, "herdr_tab": tab, "reported_at": now_utc()}
+    entries[key] = claim
+    atomic_write_json(subqueens_file, entries, ".subqueens-")
+    return "written", claim
+
+
+def find_subqueen(entries, env=None, start_pid=None, proc="/proc"):
+    """(key, claim, reason) of this session's badge: Herdr pane first, then ancestor pid + starttime."""
+    pane, _ = herdr_anchor(env)
+    if pane:
+        for k, v in entries.items():
+            if isinstance(v, dict) and v.get("herdr_pane") == pane:
+                return k, v, f"herdr_pane {pane} matches sub-queen claim"
+    me = find_ancestor_queen(start_pid, proc)
+    if me is None:
+        return None, None, "no sub-queen claim for this pane and no agent ancestor process"
+    for k, v in entries.items():
+        if (isinstance(v, dict) and v.get("pid") == me and not (pane and v.get("herdr_pane"))
+                and pid_alive(me, v.get("pid_starttime"), proc)):
+            return k, v, f"pid {me} + starttime match sub-queen claim"
+    return None, None, f"no sub-queen claim for pid {me}" + (f" or pane {pane}" if pane else "")
+
+
+def is_current_subqueen(subqueens_file, env=None, start_pid=None, proc="/proc"):
+    """Read-only: does this session wear a sub-queen badge? Returns (matched, reason, claim|None)."""
+    entries = load_json(subqueens_file)
+    if not entries:
+        return False, "no sub-queen claims", None
+    key, claim, reason = find_subqueen(entries, env, start_pid, proc)
+    return key is not None, reason, claim
+
+
+def retire_subqueen_claim(subqueens_file, start_pid=None, proc="/proc", env=None):
+    """Remove this session's badge only. Returns (retired, claim) or (not_found, None)."""
+    entries = load_json(subqueens_file)
+    key, claim, _ = find_subqueen(entries, env, start_pid, proc)
+    if key is None:
+        return "not_found", None
+    del entries[key]
+    atomic_write_json(subqueens_file, entries, ".subqueens-")
+    return "retired", claim
 
 
 # ---------- step 2: server ----------
@@ -248,23 +330,54 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="One-shot idempotent hive setup (queen crown, server, Tailscale Serve, probe).")
     ap.add_argument("--port", type=int, default=8766)
     ap.add_argument("--queen-pid", type=int)
-    ap.add_argument("--queen-model")
+    ap.add_argument("--queen-model", "--model", dest="queen_model")
     ap.add_argument("--queen-name", default="蜂后 · 在岗")
     ap.add_argument("--queen-file", default=None)
     ap.add_argument("--no-tailscale", action="store_true")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--whoami", action="store_true",
-                    help="read-only self-check: exit 0 if this session wears the crown, else 1")
+                    help="read-only self-check: exit 0 if this session is the queen or a sub-queen, else 1")
+    ap.add_argument("--subqueens-file", default=None)
+    ap.add_argument("--subqueen", metavar="PROJECT",
+                    help="claim a sub-queen badge for PROJECT and exit (never touches queen.json or the server)")
+    ap.add_argument("--name", help="sub-queen label (default: 分蜂后 · PROJECT)")
+    ap.add_argument("--retire-subqueen", action="store_true", help="drop this session's sub-queen badge and exit")
     a = ap.parse_args(argv)
     qfile = Path(a.queen_file) if a.queen_file else default_queen_file()
+    sqfile = Path(a.subqueens_file) if a.subqueens_file else default_subqueens_file()
+
+    def emit(rc, out, text):
+        print(json.dumps(out, ensure_ascii=False) if a.json else text)
+        return rc
 
     if a.whoami:
         queen, reason, claim = is_current_queen(qfile, start_pid=a.queen_pid)
-        out = {"queen": queen, "reason": reason, "claim_pid": (claim or {}).get("pid"),
-               "claim_herdr_pane": (claim or {}).get("herdr_pane"), "herdr_pane": herdr_anchor()[0]}
-        print(json.dumps(out, ensure_ascii=False) if a.json
-              else f"{'是蜂后' if queen else '不是蜂后'}: {reason}")
-        return 0 if queen else 1
+        role, sub = ("queen", False) if queen else ("none", False)
+        if not queen:
+            sub, sreason, sclaim = is_current_subqueen(sqfile, start_pid=a.queen_pid)
+            if sub:
+                role, reason, claim = "subqueen", sreason, sclaim
+            else:
+                reason = f"{reason}; {sreason}"
+        out = {"queen": queen, "subqueen": sub, "role": role,
+               "project": (claim or {}).get("project") if sub else None, "reason": reason,
+               "claim_pid": (claim or {}).get("pid"), "claim_herdr_pane": (claim or {}).get("herdr_pane"),
+               "herdr_pane": herdr_anchor()[0]}
+        label = {"queen": "是蜂后(总蜂后)", "subqueen": f"是分蜂后({out['project']})", "none": "不是蜂后"}[role]
+        return emit(0 if role != "none" else 1, out, f"{label}: {reason}")
+
+    if a.subqueen:
+        pid = a.queen_pid or find_ancestor_queen()
+        status, claim = write_subqueen_claim(sqfile, a.subqueen, pid, a.queen_model, a.name)
+        c = claim or {}
+        return emit(0 if status == "written" else 1, {"subqueen": status, "file": str(sqfile), "claim": claim},
+                    f"分蜂后腰牌 {status}: {c.get('name', '')} (pane {c.get('herdr_pane')}, pid {c.get('pid')})"
+                    if claim else f"分蜂后腰牌 {status}: 既无 Herdr pane 也找不到智能体进程")
+
+    if a.retire_subqueen:
+        status, claim = retire_subqueen_claim(sqfile, start_pid=a.queen_pid)
+        return emit(0 if status == "retired" else 1, {"subqueen": status, "file": str(sqfile), "claim": claim},
+                    f"分蜂后腰牌 {status}" + (f": {claim.get('name')}" if claim else ""))
 
     pid = a.queen_pid or find_ancestor_queen()
     qstatus, claim = write_queen_claim(qfile, pid, a.queen_model, a.queen_name)
