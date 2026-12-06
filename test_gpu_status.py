@@ -134,6 +134,11 @@ class ConfigTest(unittest.TestCase):
             config(host(registry_dir="/srv/`id`")),
             config(host(registry_dir="C:\\reg'; calc; '")),
             config(host(registry_dir='/srv/"x"')),
+            config(host(transport="ssh_windows", registry_dir="C:\\reg\u2019; calc; \u2018")),
+            config(host(transport="ssh_windows", registry_dir="C:\\reg\u201c x \u201d")),
+            config(host(registry_dir="/srv/a\u201ab\u201b")),
+            config(host(registry_dir="/srv/a\u2028b")),
+            config(host(registry_dir="/srv/a\u2029b")),
             config(host(registry_dir="/srv/a\nb")),
             config(host(registry_dir="/srv/a\x07b")),
             config(host(registry_dir="")),
@@ -202,7 +207,7 @@ class ParseTest(unittest.TestCase):
             self.assertEqual(set(lk), {"gpu", "project", "name", "department",
                                        "started_unix", "age_hours"})
         self.assertEqual(gs.parse_registry(json.dumps({**lock(0), "age_hours": 2.25}), NOW)[0]
-                         ["age_hours"], 2.2)
+                         ["age_hours"], 2.25)
         self.assertEqual(gs.parse_registry(json.dumps({"gpu": "1", "project": REG_DIR}), NOW)
                          [0]["project"], "hidden-registry-dir")
         self.assertEqual(gs.parse_registry("", NOW), [])
@@ -238,6 +243,16 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(self.state(3999, 19, old), "idle_locked")
         self.assertEqual(self.state(0, 0, {"age_hours": None}), "idle_locked")
 
+    def test_recent_lock_uses_unrounded_age(self):
+        locks = gs.parse_registry(json.dumps(lock(0, age_min=9.5)), NOW)
+        row = {"index": 0, "name": "x", "mem_used_mib": 0, "mem_total_mib": 1, "util_pct": 0}
+        gpus, _ = gs.join_host([row], locks, 4000, 20)
+        self.assertEqual(gpus[0]["state"], "claimed")
+        self.assertEqual(gpus[0]["owner"]["age_hours"], 0.2)
+        gpus, _ = gs.join_host([row], gs.parse_registry(json.dumps(lock(0, age_min=10.5)), NOW),
+                               4000, 20)
+        self.assertEqual(gpus[0]["state"], "idle_locked")
+
     def test_join_through_ssh_linux(self):
         reg = json.dumps(lock(0, age_min=200)) + "\n" + json.dumps(lock(2, "drift-eval", age_min=600))
         run = FakeRun(NVSMI + gs.REG_MARK + "\n" + reg)
@@ -265,7 +280,10 @@ class ClassifyTest(unittest.TestCase):
         prefix = "powershell -NoProfile -NonInteractive -EncodedCommand "
         self.assertTrue(remote.startswith(prefix))
         script = base64.b64decode(remote[len(prefix):]).decode("utf-16-le")
-        self.assertIn("$d = 'C:\\Users\\lab\\gpu registry'", script)
+        b64 = base64.b64encode("C:\\Users\\lab\\gpu registry".encode("utf-8")).decode()
+        self.assertIn("$d = [System.Text.Encoding]::UTF8.GetString("
+                      f"[Convert]::FromBase64String('{b64}'))", script)
+        self.assertNotIn("gpu registry", script)
         self.assertIn("-LiteralPath $d", script)
         self.assertIn("nvidia-smi --query-gpu=", script)
         self.assertNotIn(" ", remote[len(prefix):])
@@ -327,6 +345,22 @@ class ScrubTest(unittest.TestCase):
             self.assertNotIn(secret, out, secret)
         data = json.loads(out)
         self.assertEqual(data["hosts"][0]["gpus"][2]["owner"]["project"], "drift-eval")
+
+    def test_scrub_spares_structural_fields(self):
+        reg = (json.dumps(lock(0, project="gpu free job", age_min=30)) + "\n"
+               + json.dumps(lock(2, age_min=600)))
+        cfg = gs.validate_config(config(host("gpu-box", label="Lab gpu box", ssh_host="gpu"),
+                                        host("spare", ssh_host="free")))
+        payload = gs.collect(cfg, FakeRun(NVSMI + gs.REG_MARK + "\n" + reg), NOW)
+        self.assertEqual([h["id"] for h in payload["hosts"]], ["gpu-box", "spare"])
+        self.assertEqual([h["status"] for h in payload["hosts"]], ["ok", "ok"])
+        for h in payload["hosts"]:
+            self.assertEqual([g["state"] for g in h["gpus"]],
+                             ["claimed", "rogue", "idle_locked", "free"])
+            self.assertEqual(h["counts"], {"rogue": 1, "claimed": 1, "idle_locked": 1, "free": 1})
+            self.assertEqual(h["gpus"][0]["owner"]["project"], "… … job")
+        self.assertEqual(payload["hosts"][0]["label"], "Lab … box")
+        self.assertEqual(payload["source"], "config")
 
     def test_demo_is_deterministic_and_covers_all_states(self):
         code, out, _ = cli(["list", "--hive-json", "--demo"],
@@ -523,6 +557,8 @@ class GpuUiTest(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("gpu checks passed", out.stdout)
 
+
+class GpuRendererSourceTest(unittest.TestCase):
     def test_no_innerhtml_in_gpu_renderer(self):
         src = (REPO / "index.html").read_text(encoding="utf-8")
         body = src[src.index("const GPU_STATES"):src.index("function renderDock")]

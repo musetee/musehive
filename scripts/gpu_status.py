@@ -58,7 +58,8 @@ TIMEOUT_RANGE = (1, 30)
 PROC_GRACE_S = 4
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 SSH_HOST_RE = re.compile(r"^[A-Za-z0-9._@-]+$")
-BAD_DIR_CHARS = set("'\"`$;|&<>\n\r")
+BAD_DIR_CHARS = set("'\"`$;|&<>\n\r\u2018\u2019\u201a\u201b\u201c\u201d\u2028\u2029")
+OWNER_TEXT = ("project", "name", "department")
 HOST_KEYS = {"id", "label", "transport", "ssh_host", "registry_dir", "timeout_s"}
 TOP_KEYS = {"version", "busy_mem_mib", "busy_util_pct", "hosts"}
 REG_MARK = "___MUSEHIVE_GPU_REGISTRY___"
@@ -205,7 +206,7 @@ def clean_lock(raw, now):
             "name": clean_field(raw.get("name")),
             "department": clean_field(raw.get("department"), 32),
             "started_unix": int(started) if started is not None and started > 0 else None,
-            "age_hours": round(max(age, 0.0), 1) if age is not None else None}
+            "age_hours": max(age, 0.0) if age is not None else None}
     return lock
 
 
@@ -246,7 +247,9 @@ def join_host(rows, locks, busy_mem_mib, busy_util_pct):
         counts[state] += 1
         owner = None
         if lock is not None:
-            owner = {k: lock[k] for k in ("project", "name", "department", "age_hours")}
+            owner = {k: lock[k] for k in OWNER_TEXT}
+            age = lock["age_hours"]
+            owner["age_hours"] = round(age, 1) if age is not None else None
         gpus.append({**row, "state": state, "owner": owner})
     return gpus, counts
 
@@ -392,7 +395,8 @@ def windows_script(registry_dir):
     ]
     if registry_dir:
         lines += [
-            f"$d = '{registry_dir}'",
+            "$d = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("
+            f"'{base64.b64encode(registry_dir.encode('utf-8')).decode()}'))",
             "if (Test-Path -LiteralPath $d -PathType Container) {",
             "  Get-ChildItem -LiteralPath $d -Filter 'gpu*.json' -File |"
             f" Sort-Object Name | Select-Object -First {MAX_LOCK_FILES} |",
@@ -469,18 +473,24 @@ def host_payload(host, cfg, run=run_argv, now=None):
     return {**base, "status": "ok", "gpus": gpus, "counts": counts}
 
 
-def scrub(node, secrets):
+def scrub(payload, secrets):
     """Belt and braces: replace any configured alias or directory that slipped
-    into a string (e.g. via a lock's project field) before anything is printed."""
-    if isinstance(node, str):
+    into a string (e.g. via a lock's project field) before anything is printed.
+    Only free-text display fields are touched; ids, states and codes never are."""
+    def text(v):
+        if not isinstance(v, str):
+            return v
         for s in secrets:
-            node = node.replace(s, "…")
-        return node
-    if isinstance(node, dict):
-        return {k: scrub(v, secrets) for k, v in node.items()}
-    if isinstance(node, list):
-        return [scrub(v, secrets) for v in node]
-    return node
+            v = v.replace(s, "…")
+        return v
+    for h in payload["hosts"]:
+        h["label"] = text(h["label"])
+        for g in h["gpus"]:
+            g["name"] = text(g["name"])
+            for k in OWNER_TEXT:
+                if g["owner"] and k in g["owner"]:
+                    g["owner"][k] = text(g["owner"][k])
+    return payload
 
 
 def collect(cfg, run=run_argv, now=None):
