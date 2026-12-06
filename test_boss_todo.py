@@ -731,5 +731,120 @@ class TodoUiTest(unittest.TestCase):
         self.assertIn("todo checks passed", out.stdout)
 
 
+class BucketsAndSupersedesTest(unittest.TestCase):
+    def test_project_and_bucket_roundtrip_and_idempotency(self):
+        p = bt.parse_body("> 唯一待办真源\n\n- [ ] [legacy] [2026-03-19] [WIP] Fix Things\n")
+        p = bt.upsert_item(p, "rev-1", "审稿 v2", TODAY, minutes=20,
+                           project="Alpha", kind="review")
+        p = bt.upsert_item(p, "ext-1", "发合作方邮件", TODAY, minutes=3,
+                           project="beta", kind="external")
+        p = bt.upsert_item(p, "unb-1", "[Draft] 拍板方向", TODAY, minutes=2,
+                           project="alpha", kind="unblock")
+        body, archived = bt.sweep_and_render(p, TODAY)
+        self.assertEqual(archived, [])
+        # Strict priority order: unblock -> external -> review -> untagged
+        positions = [body.index(h) for h in (
+            bt.KIND_HEADS["unblock"],
+            bt.KIND_HEADS["external"],
+            bt.KIND_HEADS["review"],
+            bt.OTHER_KIND_HEAD,
+        )]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("- [ ] [unb-1] [2026-03-20] [@alpha] (~2m) [Draft] 拍板方向", body)
+        self.assertIn("- [ ] [rev-1] [2026-03-20] [@alpha] (~20m) 审稿 v2", body)
+        self.assertIn("- [ ] [legacy] [2026-03-19] [WIP] Fix Things", body)
+        # Re-parsing preserves bracket-prefixed titles verbatim and stays 100% idempotent
+        reparsed = bt.parse_body(body)
+        self.assertEqual(reparsed.other, ())
+        by_key = {i.key: i for i in reparsed.items}
+        self.assertIsNone(by_key["legacy"].project)
+        self.assertEqual(by_key["legacy"].title, "[WIP] Fix Things")
+        self.assertEqual(by_key["unb-1"].project, "alpha")
+        self.assertEqual(by_key["unb-1"].title, "[Draft] 拍板方向")
+        body2, archived2 = bt.sweep_and_render(reparsed, TODAY)
+        self.assertEqual(body2, body)
+        self.assertEqual(archived2, [])
+
+    def test_supersedes_and_retire_archive_cleanly(self):
+        initial = body_of(
+            "- [ ] [v0-draft] [2026-03-18] [@alpha] (~15m) 审 v0 草稿",
+            "- [ ] [old-scout] [2026-03-18] [@alpha] (~5m) 拍板调研",
+            "- [ ] [keep-me] [2026-03-19] [@beta] (~3m) 分享 Drive",
+        )
+        gh = FakeGh(body=initial)
+        code, out, err = cli([
+            "add", "--issue", SPEC, "--key", "v2-final", "--project", "alpha",
+            "--kind", "review", "--supersedes", "v0-draft,old-scout",
+            "--min", "20", "审 v2 终稿",
+        ], gh)
+        self.assertEqual(code, 0, err)
+        self.assertIn("archived 2", out)
+        # Archive comment written before issue body edit
+        self.assertEqual(gh.writes[0][0][:2], ["api", "--paginate"])
+        self.assertEqual(gh.writes[1][0][:2], ["issue", "comment"])
+        self.assertIn("↪ superseded by v2-final", gh.writes[1][1])
+        self.assertIn("[v0-draft]", gh.writes[1][1])
+        self.assertIn("[old-scout]", gh.writes[1][1])
+        new_body = gh.writes[2][1]
+        self.assertIn("[v2-final]", new_body)
+        self.assertIn("[keep-me]", new_body)
+        self.assertNotIn("[v0-draft]", new_body)
+        self.assertNotIn("[old-scout]", new_body)
+
+        # Now retire keep-me explicitly via CLI
+        gh2 = FakeGh(body=new_body)
+        code2, out2, err2 = cli([
+            "retire", "--issue", SPEC, "--key", "keep-me",
+            "--reason", "PR #15 merged",
+        ], gh2)
+        self.assertEqual(code2, 0, err2)
+        self.assertIn("archived 1", out2)
+        self.assertIn("↪ PR #15 merged", gh2.writes[1][1])
+        self.assertNotIn("[keep-me]", gh2.writes[2][1])
+
+    def test_archive_dedup_ignores_note_differences(self):
+        first = bt.archive_body(
+            "",
+            [bt.Item("k1", date(2026, 3, 18), "旧任务", archive_note="retired")],
+            TODAY,
+        )
+        # Re-archiving same item with a different note or plain tick must not double it
+        second = bt.archive_body(
+            first,
+            [
+                bt.Item("k1", date(2026, 3, 18), "旧任务", archive_note="superseded by k2"),
+                bt.Item("k1", date(2026, 3, 18), "旧任务"),
+            ],
+            date(2026, 3, 21),
+        )
+        self.assertEqual(second, first)
+
+    def test_rejects_self_supersede_missing_keys_and_bad_project(self):
+        p = bt.parse_body("- [ ] [open-1] [2026-03-19] 在队项\n")
+        with self.assertRaises(bt.TodoError):
+            bt.upsert_item(p, "same", "x", TODAY, supersedes=["same"])
+        with self.assertRaises(bt.TodoError):
+            bt.upsert_item(p, "new-1", "x", TODAY, supersedes=["typo"])
+        with self.assertRaises(bt.TodoError):
+            bt.retire_items(p, ["typo"])
+        with self.assertRaises(bt.TodoError):
+            bt.upsert_item(p, "k", "x", TODAY, project="bad space")
+        with self.assertRaises(bt.TodoError):
+            bt.upsert_item(p, "k", "x", TODAY, kind="bogus")
+
+    def test_hive_items_prioritize_unblock_and_expose_project_kind(self):
+        body = body_of(
+            bt.KIND_HEADS["review"],
+            "- [ ] [r1] [2026-03-20] [@alpha] (~20m) 审论文",
+            bt.KIND_HEADS["unblock"],
+            "- [ ] [u1] [2026-03-19] [@beta] (~2m) 放行实验批次",
+        )
+        cards = bt.hive_items(bt.parse_body(body), SPEC, ISSUE_URL, TODAY, 7, "2026-03-20T09:00:00Z")
+        self.assertEqual([c["block_key"] for c in cards], ["u1", "r1"])
+        self.assertEqual(cards[0]["project"], "beta")
+        self.assertEqual(cards[0]["kind"], "unblock")
+        self.assertTrue(cards[0]["title"].startswith("beta · u1"))
+
+
 if __name__ == "__main__":
     unittest.main()

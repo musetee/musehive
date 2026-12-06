@@ -9,19 +9,23 @@ Target issue `<owner>/<repo>#<number>`, first one that is set wins:
     ${XDG_CONFIG_HOME:-~/.config}/swarm-hive/todo   first non-empty, non-# line
                                              (MUSEHIVE_TODO_CONFIG overrides the path)
 
-Body format, one item per line, newest on top:
-    - [ ] [<key>] [<YYYY-MM-DD>] (~<N>m) <title> — [打开](https://...)
-The duration and the link are optional. Tick the box on GitHub to finish an item.
+Body format, one item per line, newest on top (grouped by cognitive bucket when
+any active item sets `--kind`):
+    - [ ] [<key>] [<YYYY-MM-DD>] [@<project>] (~<N>m) <title> — [打开](https://...)
+The project, duration and link are optional. Tick the box on GitHub to finish an item.
 
-Four rules keep the issue body short:
+Five rules keep the issue body short:
     1. newest on top     add puts the item first and dates it today
-    2. no corpses        ticked items leave the body for a monthly archive comment
+    2. no corpses        ticked/retired items leave the body for a monthly archive comment
     3. one line per key  adding a known key replaces its line and moves it up
-    4. stale fold        unticked items older than --stale-days sit in <details>
+    4. write-new retire  --supersedes retires old stage keys cleanly into the archive
+    5. stale fold        unticked items older than --stale-days sit in <details>
 
-    add --key K [--min N] [--url URL] TITLE   upsert one item        (writes)
-    sync                                      sweep ticked and stale (writes)
-    list [--hive-json]                        active items           (read-only)
+    add --key K [--project P] [--kind unblock|external|review]
+        [--supersedes K1,K2] [--min N] [--url URL] TITLE   upsert one item (writes)
+    retire --key K [--key K2] [--reason TEXT]              retire items    (writes)
+    sync                                                   sweep ticked/stale (writes)
+    list [--hive-json]                                     active items    (read-only)
 
 add and sync hold one lock file on this machine from their read to their write,
 so local agents take turns instead of overwriting each other:
@@ -50,18 +54,27 @@ except ImportError:         # no flock on this platform: writes run unlocked
 
 SPEC_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#\d+$")
 ITEM_RE = re.compile(r"^- \[([ xX])\] \[([^\[\]]+)\] \[(\d{4}-\d{2}-\d{2})\]"
-                     r"(?: \(~(\d{1,5})m\))? (.+)$")
+                     r"(?: \[@([^\[\]]+)\])?(?: \(~(\d{1,5})m\))? (.+)$")
 LINK_RE = re.compile(r"\s+—\s+\[打开\]\((https?://[^\s()<>\[\]]+)\)$")
 URL_RE = re.compile(r"^https?://[^\s()<>\[\]]+$")
 EMPTY_LINE = "_当前暂无待办，全部清空。_"
 STALE_MARK = "🧊"
+KINDS = ("unblock", "external", "review")
+KIND_HEADS = {
+    "unblock": "### 🔥 解锁 AI · Unblock AI",
+    "external": "### ✉️ 外部发信与交付 · External & Delivery",
+    "review": "### 🔍 深度审阅与真值 · Deep Review",
+}
+OTHER_KIND_HEAD = "### 📌 其他待办 · Other"
+HEAD_TO_KIND = {v: k for k, v in KIND_HEADS.items()}
 ARCHIVE_HEAD = "## ✅ 已完成归档 ({month})"
 ARCHIVE_MARK = "<!-- boss-todo-archive:{month} -->"
 ARCHIVE_RE = re.compile(r"^- ✅ \d{4}-\d{2}-\d{2} "
                         r"(\[[^\[\]]+\] \[\d{4}-\d{2}-\d{2}\] .+)$")
+ARCHIVE_NOTE_RE = re.compile(r"\s+\(↪ [^)\n]*\)$")
 STALE_DAYS = 7
 MAX_HIVE_ITEMS = 12
-MAX_KEY, MAX_TITLE = 40, 200
+MAX_KEY, MAX_PROJECT, MAX_TITLE = 40, 24, 200
 GH_TIMEOUT = 15
 
 
@@ -77,6 +90,9 @@ class Item:
     minutes: int | None = None
     url: str | None = None
     done: bool = False
+    project: str | None = None
+    kind: str | None = None
+    archive_note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -115,6 +131,44 @@ def check_key(key):
     return key
 
 
+def clean_project(text):
+    return re.sub(r"[\s\[\]]+", "-", clean_text(text, 200)).strip("-").lower()[:MAX_PROJECT]
+
+
+def check_project(project):
+    project = str(project or "").strip().lower()
+    if not project:
+        raise TodoError("project is empty")
+    if len(project) > MAX_PROJECT:
+        raise TodoError(f"project is longer than {MAX_PROJECT} characters")
+    if clean_project(project) != project:
+        raise TodoError("project must not contain whitespace, brackets or control "
+                        "characters, nor start or end with '-'")
+    return project
+
+
+def check_kind(kind):
+    kind = str(kind or "").strip().lower()
+    if kind not in KINDS:
+        raise TodoError(f"kind must be one of: {', '.join(KINDS)}")
+    return kind
+
+
+def split_keys(values):
+    """Flatten repeated and/or comma-separated key flags, validating each."""
+    out, seen = [], set()
+    for raw in values or ():
+        for part in str(raw).split(","):
+            s = part.strip()
+            if not s:
+                continue
+            k = check_key(s)
+            if k not in seen:
+                seen.add(k)
+                out.append(k)
+    return tuple(out)
+
+
 def clean_url(text):
     """An absolute http(s) link that survives inside a markdown link, else None."""
     url = str(text or "").strip()
@@ -130,37 +184,48 @@ def parse_item(line):
         day = date.fromisoformat(m.group(3))
     except ValueError:
         return None
-    rest, url = m.group(5), None
+    rest, url = m.group(6), None
     if link := LINK_RE.search(rest):
         rest, url = rest[:link.start()], link.group(1)
     key, title = clean_key(m.group(2)), clean_text(rest)
     if not key or not title:
         return None
-    return Item(key, day, title, int(m.group(4)) if m.group(4) else None, url,
-                m.group(1) != " ")
+    project = clean_project(m.group(4)) if m.group(4) else None
+    return Item(key, day, title, int(m.group(5)) if m.group(5) else None, url,
+                m.group(1) != " ", project or None)
 
 
 def render_item(item):
     mark = "x" if item.done else " "
+    proj = f" [@{item.project}]" if item.project else ""
     mins = f" (~{item.minutes}m)" if item.minutes else ""
     link = f" — [打开]({item.url})" if item.url else ""
-    return f"- [{mark}] [{item.key}] [{item.day.isoformat()}]{mins} {item.title}{link}"
+    return f"- [{mark}] [{item.key}] [{item.day.isoformat()}]{proj}{mins} {item.title}{link}"
 
 
 def parse_body(body):
-    """Issue body → Parsed. Items are read from the active list and from the stale
-    <details> block alike; which block an item is shown in follows from its date.
-    The lines this module writes around the items are dropped and rebuilt on render."""
+    """Issue body → Parsed. Items are read from the active list (grouped or flat)
+    and from the stale <details> block alike; which block an item is shown in
+    follows from its date and kind. The lines this module writes around the items
+    are dropped and rebuilt on render."""
     header, items, other, in_header, in_stale = [], [], [], True, False
+    current_kind = None
     for line in str(body or "").splitlines():
         s, item = line.strip(), parse_item(line)
         opens = s.startswith("<details>") and STALE_MARK in s
         closes = in_stale and s == "</details>"
+        is_kind_head = (not in_stale) and (s in HEAD_TO_KIND or s == OTHER_KIND_HEAD)
+        if opens:
+            current_kind = None
         in_stale = opens or (in_stale and not closes)
-        if item or opens or closes or s == EMPTY_LINE:
+        if is_kind_head:
+            in_header = False
+            current_kind = HEAD_TO_KIND.get(s)
+        elif item or opens or closes or s == EMPTY_LINE:
             in_header = False
             if item:
-                items.append(item)
+                items.append(replace(item, kind=current_kind)
+                             if (current_kind and not in_stale) else item)
         elif in_header:
             header.append(line.rstrip())
         elif line.strip():
@@ -170,9 +235,11 @@ def parse_body(body):
     return Parsed(tuple(header), tuple(items), tuple(other))
 
 
-def upsert_item(parsed, key, title, today, minutes=None, url=None):
-    """Rules 1 and 3: the item goes first, dated today; an unticked line with the
-    same key is replaced. A ticked one stays, so the sweep still archives it."""
+def upsert_item(parsed, key, title, today, minutes=None, url=None,
+                project=None, kind=None, supersedes=None):
+    """Rules 1, 3 and 4: the item goes first, dated today; an unticked line with
+    the same key is replaced. Any unticked keys named in `supersedes` are marked
+    done with an archive note so `sweep` archives them cleanly."""
     key, title = check_key(key), clean_text(title)
     if not title:
         raise TodoError("title is empty after cleaning")
@@ -180,15 +247,55 @@ def upsert_item(parsed, key, title, today, minutes=None, url=None):
         raise TodoError("url must be an http(s) link without spaces or brackets")
     if minutes is not None and not 0 < minutes < 100000:
         raise TodoError("min must be a positive number of minutes")
-    new = Item(key, today, title, minutes, url)
-    rest = tuple(i for i in parsed.items if i.done or i.key != key)
+    project = check_project(project) if project is not None else None
+    kind = check_kind(kind) if kind is not None else None
+    sup_keys = set(split_keys(supersedes))
+    if key in sup_keys:
+        raise TodoError("key cannot supersede itself")
+    open_keys = {i.key for i in parsed.items if not i.done}
+    if missing := sorted(sup_keys - open_keys):
+        raise TodoError(f"superseded key(s) not open: {', '.join(missing)}")
+    new = Item(key, today, title, minutes, url, False, project, kind)
+    rest = []
+    for i in parsed.items:
+        if not i.done and i.key == key:
+            continue
+        if not i.done and i.key in sup_keys:
+            rest.append(replace(i, done=True, archive_note=f"superseded by {key}"))
+        else:
+            rest.append(i)
     return replace(parsed, items=(new, *rest))
 
 
+def clean_note(text):
+    """Archive note kept single-line and free of closing parens for archive_id."""
+    return clean_text(str(text or "").replace(")", "]"), 80)
+
+
+def retire_items(parsed, keys, reason=None):
+    """Mark matching unticked keys done so sweep archives them cleanly.
+    Refuses unknown or already-closed keys so typos never fail silently."""
+    targets = set(split_keys(keys))
+    if not targets:
+        raise TodoError("at least one --key is required to retire")
+    open_keys = {i.key for i in parsed.items if not i.done}
+    if missing := sorted(targets - open_keys):
+        raise TodoError(f"unknown or already-closed key(s): {', '.join(missing)}")
+    note = clean_note(reason) if reason else "retired"
+    out, retired = [], 0
+    for i in parsed.items:
+        if not i.done and i.key in targets:
+            out.append(replace(i, done=True, archive_note=note))
+            retired += 1
+        else:
+            out.append(i)
+    return replace(parsed, items=tuple(out)), retired
+
+
 def sweep(parsed, today, stale_days=STALE_DAYS):
-    """Split the items → (active, stale, archived). Ticked items are archived
-    (rule 2), a repeated key keeps its newest line, the upper one on a tie
-    (rule 3), and unticked items older than `stale_days` are stale (rule 4)."""
+    """Split the items → (active, stale, archived). Ticked/retired items are
+    archived (rule 2), a repeated key keeps its newest line, the upper one on a
+    tie (rule 3), and unticked items older than `stale_days` are stale (rule 5)."""
     active, stale, archived, keep = [], [], [], {}
     for n, item in enumerate(parsed.items):
         if not item.done and (item.key not in keep
@@ -203,6 +310,15 @@ def sweep(parsed, today, stale_days=STALE_DAYS):
     return active, stale, archived
 
 
+def order_active(active):
+    """Bucket order (unblock → external → review → untagged) when any item carries
+    a kind; preserves original order within each bucket and for flat lists."""
+    if not any(i.kind for i in active):
+        return list(active)
+    rank = {k: idx for idx, k in enumerate(KINDS)}
+    return sorted(active, key=lambda i: rank.get(i.kind, len(KINDS)))
+
+
 def sweep_and_render(parsed, today, stale_days=STALE_DAYS):
     """→ (new issue body, archived items). Running it on its own output with the
     same date changes nothing."""
@@ -210,7 +326,20 @@ def sweep_and_render(parsed, today, stale_days=STALE_DAYS):
     blocks = []
     if parsed.header:
         blocks.append("\n".join(parsed.header))
-    blocks.append("\n".join(render_item(i) for i in active) if active else EMPTY_LINE)
+    if not active:
+        blocks.append(EMPTY_LINE)
+    elif any(i.kind for i in active):
+        for k in KINDS:
+            bucket = [i for i in active if i.kind == k]
+            if bucket:
+                blocks.append(KIND_HEADS[k] + "\n\n"
+                              + "\n".join(render_item(i) for i in bucket))
+        untagged = [i for i in active if not i.kind]
+        if untagged:
+            blocks.append(OTHER_KIND_HEAD + "\n\n"
+                          + "\n".join(render_item(i) for i in untagged))
+    else:
+        blocks.append("\n".join(render_item(i) for i in active))
     if parsed.other:
         blocks.append("\n".join(parsed.other))
     if stale:
@@ -234,17 +363,22 @@ def archive_lines(archived, today):
     """`- ✅ <day archived> [<key>] [<the item's own day>] <title>`."""
     out = []
     for item in archived:
+        note = f" (↪ {item.archive_note})" if item.archive_note else ""
         link = f" — [打开]({item.url})" if item.url else ""
         out.append(f"- ✅ {today.isoformat()} [{item.key}] [{item.day.isoformat()}]"
-                   f" {item.title}{link}")
+                   f" {item.title}{note}{link}")
     return out
 
 
 def archive_id(line):
     """What makes two archive lines the same completion: key, the item's own day
-    and title. Not the day it was archived, so a retry on a later day matches."""
+    and title. Strips the trailing link and any `(↪ note)` suffix so ticking and
+    retiring (or re-retiring with a new note) never duplicate an archive entry."""
     m = ARCHIVE_RE.match(line.rstrip())
-    return LINK_RE.sub("", m.group(1)) if m else None
+    if not m:
+        return None
+    core = LINK_RE.sub("", m.group(1))
+    return ARCHIVE_NOTE_RE.sub("", core)
 
 
 def archive_body(existing, archived, today):
@@ -268,17 +402,22 @@ def archive_body(existing, archived, today):
 
 
 def hive_items(parsed, spec, issue_url, today, stale_days, observed_at):
-    """Active unticked items as hive needs-you cards, newest first, capped."""
+    """Active unticked items as hive needs-you cards, bucket-prioritized, capped."""
     active, _, _ = sweep(parsed, today, stale_days)
     out = []
-    for item in active[:MAX_HIVE_ITEMS]:
-        meta = [item.key, item.day.isoformat()]
+    for item in order_active(active)[:MAX_HIVE_ITEMS]:
+        meta = ([item.project] if item.project else []) + [item.key, item.day.isoformat()]
         if item.minutes:
             meta.append(f"~{item.minutes}m")
-        out.append({"id": f"todo-{item.key}", "source": "todo", "board": spec,
-                    "block_key": item.key, "title": " · ".join(meta),
-                    "reason": item.title, "url": item.url or clean_url(issue_url),
-                    "observed_at": observed_at})
+        card = {"id": f"todo-{item.key}", "source": "todo", "board": spec,
+                "block_key": item.key, "title": " · ".join(meta),
+                "reason": item.title, "url": item.url or clean_url(issue_url),
+                "observed_at": observed_at}
+        if item.project:
+            card["project"] = item.project
+        if item.kind:
+            card["kind"] = item.kind
+        out.append(card)
     return out
 
 
@@ -481,7 +620,10 @@ def cmd_write(args, spec, run, today, out, env=None):
         parsed = parse_body(issue.get("body"))
         if args.command == "add":
             parsed = upsert_item(parsed, args.key, " ".join(args.title), today,
-                                 args.min, args.url)
+                                 args.min, args.url, args.project, args.kind,
+                                 args.supersedes)
+        elif args.command == "retire":
+            parsed, _ = retire_items(parsed, args.key, args.reason)
         changed, archived = write_back(run, spec, issue, parsed, today,
                                        args.stale_days)
     print(f"{args.command}: {'updated' if changed else 'no change'}"
@@ -493,15 +635,24 @@ def build_parser():
     parser = argparse.ArgumentParser(
         description="Boss action queue kept in one GitHub issue.")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("add", "sync", "list"):
+    for name in ("add", "retire", "sync", "list"):
         p = sub.add_parser(name)
         p.add_argument("--issue", help="<owner>/<repo>#<number>")
         p.add_argument("--stale-days", type=int, default=STALE_DAYS)
         if name == "add":
             p.add_argument("--key", required=True)
+            p.add_argument("--project", help="domain/project slug (e.g. alpha, beta)")
+            p.add_argument("--kind", choices=KINDS,
+                           help="cognitive bucket: unblock | external | review")
+            p.add_argument("--supersedes", action="append",
+                           help="old key(s) to retire cleanly (repeatable or comma-separated)")
             p.add_argument("--min", type=int, help="minutes the boss needs")
             p.add_argument("--url", help="http(s) link opened from the item")
             p.add_argument("title", nargs="+")
+        if name == "retire":
+            p.add_argument("--key", action="append", required=True,
+                           help="key(s) to retire into the archive (repeatable or comma-separated)")
+            p.add_argument("--reason", help="optional short reason stored in archive note")
         if name == "list":
             p.add_argument("--hive-json", action="store_true",
                            help="print hive needs-you cards as JSON")
