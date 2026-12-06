@@ -1,5 +1,6 @@
 """Offline tests for scripts/hive_up.py (no network, no cmd.exe)."""
-import importlib.util, json, tempfile, threading, unittest
+import contextlib, importlib.util, io, json, tempfile, threading, unittest
+from unittest import mock
 from pathlib import Path
 
 import hive, wizard
@@ -54,6 +55,108 @@ class Queen(unittest.TestCase):
             qf.write_text('{"pid": 7}')
             self.assertEqual(hu.write_queen_claim(qf, 999, proc=t)[0], "unchanged")
             self.assertEqual(json.loads(qf.read_text()), {"pid": 7})
+
+
+class PaneAnchor(unittest.TestCase):
+    PANE = {"HERDR_PANE_ID": "pane-7", "HERDR_TAB_ID": "tab-2"}
+
+    def crown(self, t, env):
+        fake_proc(t, 100, 1, 111, ["bash"], "bash")
+        fake_proc(t, 200, 100, 4242, ["node", "/usr/lib/claude"], "node")
+        fake_proc(t, 300, 200, 5, ["python3", "x.py"], "python3")
+        qf = Path(t) / "queen.json"
+        hu.write_queen_claim(qf, 200, "M1", proc=t, env=env)
+        return qf
+
+    def test_write_records_pane_and_tab(self):
+        with tempfile.TemporaryDirectory() as t:
+            data = json.loads(self.crown(t, self.PANE).read_text())
+            self.assertEqual((data["herdr_pane"], data["herdr_tab"]), ("pane-7", "tab-2"))
+            for k in ("pid", "pid_starttime", "client", "model", "name", "reported_at"):
+                self.assertIn(k, data)
+
+    def test_write_without_herdr_stores_none(self):
+        with tempfile.TemporaryDirectory() as t:
+            data = json.loads(self.crown(t, {"HERDR_PANE_ID": "  "}).read_text())
+            self.assertEqual((data["herdr_pane"], data["herdr_tab"]), (None, None))
+
+    def test_pane_match_survives_pid_change(self):
+        with tempfile.TemporaryDirectory() as t:
+            qf = self.crown(t, self.PANE)
+            fake_proc(t, 900, 1, 9999, ["node", "/usr/lib/claude"], "node")   # restarted queen
+            fake_proc(t, 901, 900, 1, ["python3", "y.py"], "python3")
+            ok, reason, claim = hu.is_current_queen(qf, env={"HERDR_PANE_ID": "pane-7"}, start_pid=901, proc=t)
+            self.assertTrue(ok, reason)
+            self.assertIn("herdr_pane", reason)
+            self.assertEqual(claim["pid"], 200)
+
+    def test_other_pane_holds_crown(self):
+        with tempfile.TemporaryDirectory() as t:
+            qf = self.crown(t, self.PANE)
+            # even with matching pid, a different pane id means another pane wears the crown
+            ok, reason, _ = hu.is_current_queen(qf, env={"HERDR_PANE_ID": "pane-8"}, start_pid=300, proc=t)
+            self.assertFalse(ok)
+            self.assertIn("another pane", reason)
+
+    def test_pid_fallback_legacy_claim(self):
+        with tempfile.TemporaryDirectory() as t:
+            fake_proc(t, 200, 1, 4242, ["node", "/usr/lib/claude"], "node")
+            fake_proc(t, 300, 200, 5, ["python3", "x.py"], "python3")
+            qf = Path(t) / "queen.json"
+            qf.write_text(json.dumps({"pid": 200, "pid_starttime": 4242}))          # PID-only legacy claim
+            self.assertTrue(hu.is_current_queen(qf, env={}, start_pid=300, proc=t)[0])
+            self.assertTrue(hu.is_current_queen(qf, env={"HERDR_PANE_ID": "p"}, start_pid=300, proc=t)[0])
+            qf.write_text(json.dumps({"pid": 200, "pid_starttime": 1}))             # PID reused
+            ok, reason, _ = hu.is_current_queen(qf, env={}, start_pid=300, proc=t)
+            self.assertFalse(ok)
+            self.assertIn("reused", reason)
+            qf.write_text(json.dumps({"pid": 201, "pid_starttime": 4242}))
+            self.assertFalse(hu.is_current_queen(qf, env={}, start_pid=300, proc=t)[0])
+
+    def test_no_claim(self):
+        with tempfile.TemporaryDirectory() as t:
+            self.assertEqual(hu.is_current_queen(Path(t) / "none.json", env={})[::2], (False, None))
+
+    def run_whoami(self, qf, env, *extra):
+        buf = io.StringIO()
+        with mock.patch.dict(hu.os.environ, env, clear=True), contextlib.redirect_stdout(buf):
+            rc = hu.main(["--whoami", "--queen-file", str(qf), *extra])
+        return rc, buf.getvalue()
+
+    def test_whoami_cli_read_only(self):
+        with tempfile.TemporaryDirectory() as t:
+            qf = self.crown(t, self.PANE)
+            before = qf.read_bytes()
+            with mock.patch.object(hu, "ensure_server", side_effect=AssertionError("must not start")):
+                rc, out = self.run_whoami(qf, {"HERDR_PANE_ID": "pane-7"}, "--json")
+                self.assertEqual(rc, 0)
+                self.assertTrue(json.loads(out)["queen"])
+                rc, out = self.run_whoami(qf, {"HERDR_PANE_ID": "pane-8"})
+                self.assertEqual(rc, 1)
+                self.assertIn("another pane", out)
+            self.assertEqual(qf.read_bytes(), before)
+
+    def test_hive_crowns_bee_by_pane_after_restart(self):
+        with tempfile.TemporaryDirectory() as t:
+            qf = self.crown(t, {"HERDR_PANE_ID": "w1:p1"})
+            claim = hive.read_queen_claim({"queen_file": str(qf)})
+            gone = {"source": "local_proc", "pid": 555, "role": "worker"}
+            pane_bee = {"source": "fleet", "pane": "w1:p1"}
+            other = {"source": "fleet", "pane": "w1:p2"}
+            hive.apply_queen_claim([gone, other, pane_bee], claim, proc_dir=t)
+            self.assertEqual(pane_bee.get("role"), "coordinator")
+            self.assertNotIn("role", other)
+            self.assertEqual(gone["role"], "worker")
+
+    def test_hive_pid_match_still_wins(self):
+        with tempfile.TemporaryDirectory() as t:
+            qf = self.crown(t, {"HERDR_PANE_ID": "w1:p1"})
+            claim = hive.read_queen_claim({"queen_file": str(qf)})
+            proc_bee = {"source": "local_proc", "pid": 200}
+            pane_bee = {"source": "fleet", "pane": "w1:p1"}
+            hive.apply_queen_claim([proc_bee, pane_bee], claim, proc_dir=t)
+            self.assertEqual(proc_bee.get("role"), "coordinator")
+            self.assertNotIn("role", pane_bee)
 
 
 class Parse(unittest.TestCase):

@@ -68,7 +68,13 @@ def load_json(path):
         return {}
 
 
-def write_queen_claim(queen_file, pid=None, model=None, name="蜂后 · 在岗", proc="/proc"):
+def herdr_anchor(env=None):
+    """Stable Herdr pane / tab ids of this session (survive restarts and compaction), or None."""
+    env = os.environ if env is None else env
+    return tuple((env.get(k) or "").strip() or None for k in ("HERDR_PANE_ID", "HERDR_TAB_ID"))
+
+
+def write_queen_claim(queen_file, pid=None, model=None, name="蜂后 · 在岗", proc="/proc", env=None):
     """Returns (status, claim). status: written | unchanged | not_found."""
     queen_file = Path(queen_file)
     st = read_stat(pid, proc) if pid else None
@@ -87,7 +93,9 @@ def write_queen_claim(queen_file, pid=None, model=None, name="蜂后 · 在岗",
         starttime = int(st[19])
     except (ValueError, IndexError, TypeError):
         starttime = None
+    pane, tab = herdr_anchor(env)
     claim = {"pid": pid, "pid_starttime": starttime, "client": client, "model": model, "name": name,
+             "herdr_pane": pane, "herdr_tab": tab,
              "reported_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     queen_file.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=queen_file.parent, prefix=".queen-")
@@ -95,6 +103,30 @@ def write_queen_claim(queen_file, pid=None, model=None, name="蜂后 · 在岗",
         json.dump(claim, f, ensure_ascii=False)
     os.replace(tmp, queen_file)
     return "written", claim
+
+
+def is_current_queen(queen_file, env=None, start_pid=None, proc="/proc"):
+    """Read-only: is this session the crowned queen? Returns (queen, reason, claim|None).
+    The Herdr pane anchor wins (it survives PID changes); pid+pid_starttime is the fallback."""
+    claim = load_json(queen_file)
+    if not claim:
+        return False, "no queen claim", None
+    pane, _ = herdr_anchor(env)
+    held = claim.get("herdr_pane")
+    if pane and held:
+        if pane == held:
+            return True, f"herdr_pane {pane} matches claim", claim
+        return False, f"crown held by another pane ({held}); this pane is {pane}", claim
+    me = find_ancestor_queen(start_pid, proc)
+    if me is None:
+        return False, "no agent ancestor process found", claim
+    if me != claim.get("pid"):
+        return False, f"pid {me} != claim pid {claim.get('pid')}", claim
+    want = claim.get("pid_starttime")
+    st = read_stat(me, proc)
+    if want is not None and (not st or st[19] != str(want)):
+        return False, f"pid {me} reused (starttime differs from claim)", claim
+    return True, f"pid {me} + starttime match claim", claim
 
 
 # ---------- step 2: server ----------
@@ -221,8 +253,18 @@ def main(argv=None):
     ap.add_argument("--queen-file", default=None)
     ap.add_argument("--no-tailscale", action="store_true")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--whoami", action="store_true",
+                    help="read-only self-check: exit 0 if this session wears the crown, else 1")
     a = ap.parse_args(argv)
     qfile = Path(a.queen_file) if a.queen_file else default_queen_file()
+
+    if a.whoami:
+        queen, reason, claim = is_current_queen(qfile, start_pid=a.queen_pid)
+        out = {"queen": queen, "reason": reason, "claim_pid": (claim or {}).get("pid"),
+               "claim_herdr_pane": (claim or {}).get("herdr_pane"), "herdr_pane": herdr_anchor()[0]}
+        print(json.dumps(out, ensure_ascii=False) if a.json
+              else f"{'是蜂后' if queen else '不是蜂后'}: {reason}")
+        return 0 if queen else 1
 
     pid = a.queen_pid or find_ancestor_queen()
     qstatus, claim = write_queen_claim(qfile, pid, a.queen_model, a.queen_name)
