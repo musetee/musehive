@@ -17,6 +17,11 @@ python3 "$(dirname "$(realpath <本 SKILL.md 路径>)")/../../scripts/hive_up.py
 
 等价做法：先 `realpath` 软链找到仓库根，再 `python3 <repo>/scripts/hive_up.py --json`。不要硬编码任何个人绝对路径。
 
+## 身份与分蜂后
+
+- `--whoami`：只读自检，先查总蜂后 `queen.json`（`是蜂后(总蜂后)`），再查 `subqueens.json`（`是分蜂后(<project>)`），都不是退出码 1。
+- `--subqueen <project> [--name <label>] [--model <model>]`：给当前窗口领分蜂后腰牌（按 Herdr pane，无 Herdr 时按 pid），绝不改 `queen.json`、不起服务；`--retire-subqueen` 交班时只撤自己的腰牌。
+
 ## 解读 `--json`
 
 - `ok`：探针是否全部通过；`false` 时读 `probe.failed` 如实汇报。
