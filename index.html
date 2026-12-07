@@ -639,6 +639,12 @@ function trData(s, depth) {
 }
 function trStep(s) { return LANG === 'zh' ? (mpOwn(STEP_ZH, s) || s) : s; }
 const setTxt = (id, text) => { const e = document.getElementById(id); if (e) e.textContent = text; };
+function renderLocalConsolePill(mode) {
+  const pill = document.getElementById('console-pill');
+  const demo = mode === 'demo';
+  pill.textContent = t(demo ? 'pill_demo' : 'pill_local');
+  pill.className = demo ? 'pill demo' : 'pill';
+}
 function applyStaticLang() {
   if (document.documentElement) document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en';
   for (const code of ['en', 'zh']) {
@@ -691,7 +697,7 @@ function applyStaticLang() {
   } else if (REMOTE_READONLY) {
     setTxt('remote-badge', t('pill_remote'));
   } else {
-    setTxt('console-pill', t('pill_local'));
+    renderLocalConsolePill(lastPayload?.mode);
   }
   if (summaryState === 'checking') summary.textContent = t('summary_checking');
   else if (summaryState === 'demo') summary.textContent = t('demo_no_backend');
@@ -820,6 +826,7 @@ async function pollHive(force) {
 }
 
 function renderHive(d) {
+  if (!DEMO && !REMOTE_READONLY && consoleState !== 'stopped') renderLocalConsolePill(d.mode);
   document.getElementById('hive-mode').textContent = d.mode === 'demo' ? t('mode_demo') : t('mode_live');
   renderProjects(d); renderGpus(d); renderDock(d); renderPulse(d.gate); renderFuel(d.quota); renderModelPool(d);
   lastData = d; renderBoards(d); renderChambers(d); renderSecondary(d);
@@ -916,10 +923,11 @@ function renderProjects(d) {
     return;
   }
   const items = mpList(proj.projects);
+  const demo = d.mode === 'demo';
   const issueUrl = hasProj && typeof proj.issue_url === 'string' && /^https?:\/\//.test(proj.issue_url)
     ? proj.issue_url : null;
   const sig = JSON.stringify({
-    lang: LANG, hasProj, status: proj.status || '', stale: !!proj.stale,
+    lang: LANG, demo, hasProj, status: proj.status || '', stale: !!proj.stale,
     reason: proj.reason || '', issueUrl, todoUrl, todoCount,
     items: items.map(p => [p.id, p.name, p.state, p.summary, p.updated_at, p.url]),
   });
@@ -928,6 +936,7 @@ function renderProjects(d) {
   if (panel.setAttribute) panel.setAttribute('aria-label', hasProj ? t('proj_h3') : t('todo_h3'));
   titleRow.append($('h3', '', hasProj ? t('proj_h3') : t('todo_h3')));
   if (hasProj && proj.status === 'ok') titleRow.append($('span', 'cnt', String(items.length)));
+  if (demo) titleRow.append($('span', 'pill demo', t('tag_demo')));
   if (hasProj && proj.stale) titleRow.append($('span', 'pill', t('proj_stale')));
   const seen = new Map();
   if (issueUrl) {
@@ -1018,11 +1027,13 @@ function renderGpus(d) {
     return;
   }
   const hosts = mpList(g.hosts);
-  const sig = JSON.stringify([LANG, g.status, !!g.stale, g.reason || '', hosts]);
+  const demo = d.mode === 'demo';
+  const sig = JSON.stringify([LANG, demo, g.status, !!g.stale, g.reason || '', hosts]);
   if (!sectionChanged('gpus', sig)) return;
   if (panel.setAttribute) panel.setAttribute('aria-label', t('gpu_h3'));
   const head = $('div', 'gpu-head');
   head.append($('h3', '', t('gpu_h3')));
+  if (demo) head.append($('span', 'pill demo', t('tag_demo')));
   if (g.stale) head.append($('span', 'pill', t('gpu_stale')));
   const nodes = [head];
   if (!hosts.length) nodes.push($('div', 'gpu-err', t('gpu_err') + ' · ' + gpuReason(g.reason)));

@@ -1541,6 +1541,35 @@ console.log('drawer keyboard checks passed');
   assert.match(dockEl.textContent, /Open GitHub ↗/);
 
   console.log('focus checks passed');
+
+  // A mode-only change must update both strips even when their data is unchanged.
+  const strips = {
+    ...fullPayload(),
+    gpus: { configured: true, status: 'ok', hosts: [] },
+  };
+  const consolePill = document.getElementById('console-pill');
+  const badges = () => [api.projectsPanel(), api.gpuPanel()]
+    .map(panel => findAll(panel, n => hasCls(n, 'pill') && hasCls(n, 'demo')).map(n => n.textContent));
+  const pollMode = async mode => {
+    responder = async () => ({ ok: true, status: 200, json: async () => ({ ...strips, mode }) });
+    await api.pollHive();
+  };
+  await pollMode('live');
+  assert.deepStrictEqual(badges(), [[], []]);
+  assert.strictEqual(consolePill.textContent, 'LOCAL CONSOLE');
+  await pollMode('demo');
+  assert.deepStrictEqual(badges(), [['Demo'], ['Demo']]);
+  assert.strictEqual(consolePill.textContent, 'DEMO');
+  assert.ok(hasCls(consolePill, 'demo'));
+  api.setLang('zh');
+  assert.deepStrictEqual(badges(), [['演示'], ['演示']]);
+  assert.strictEqual(consolePill.textContent, '演示');
+  api.setLang('en');
+  await pollMode('live');
+  assert.deepStrictEqual(badges(), [[], []]);
+  assert.strictEqual(consolePill.textContent, 'LOCAL CONSOLE');
+  assert.ok(!hasCls(consolePill, 'demo'));
+  console.log('demo status strip checks passed');
 })().catch(e => { console.error(e); process.exit(1); });
 """
 
@@ -1583,6 +1612,9 @@ class HiveUiTest(unittest.TestCase):
 
     def test_focus_and_unchanged_sections_survive_poll(self):
         self.run_ui("focus checks passed")
+
+    def test_demo_status_strips_and_console_pill_are_labeled(self):
+        self.run_ui("demo status strip checks passed")
 
 
 if __name__ == "__main__":
