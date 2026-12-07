@@ -264,6 +264,56 @@ class CliTest(unittest.TestCase):
             self.assertIn("not open", err)
 
 
+class SubtrackGuardTest(unittest.TestCase):
+    """Optional tracks.tsv: a registered sub-track may not open its own overview row."""
+    TRACKS = ("slug\tdomain\trepos\tstatus\tnote\n"
+              "alpha\talpha\tr\tactive\t\n"
+              "alpha-track1\talpha\tr\tactive\t\n"
+              "beta-lab\tbeta\tr\tactive\t\n"
+              "beta-old\tbeta\tr\tarchived\t\n")
+    BODY = ("- 🟢 **Alpha & Partners** [2026-12-01] Domain row\n"
+            "- 🟢 **Alpha Track1** [2026-12-01] Legacy split row\n")
+
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.addCleanup(self._td.cleanup)
+        td = Path(self._td.name)
+        self.tracks = td / "tracks.tsv"
+        self.tracks.write_text(self.TRACKS, encoding="utf-8")
+        self.env = {**NO_CONFIG, "MUSEHIVE_PROJECTS_LOCK": str(td / "ps.lock"),
+                    "MUSEHIVE_TRACKS_FILE": str(self.tracks)}
+
+    def set_(self, gh, *args, env=None):
+        return cli(["set", "--issue", SPEC, *args], gh, env=env or self.env)
+
+    def test_subtrack_new_row_refused_with_domain_hint(self):
+        gh = FakeGh("- 🟢 **Alpha & Partners** [2026-12-01] Domain row\n")
+        code, _, err = self.set_(gh, "alpha-track1", "Sub result")
+        self.assertEqual((code, gh.writes), (2, []))
+        self.assertIn("sub-track of domain 'alpha'", err)
+        self.assertIn("e.g. 'Alpha & Partners'", err)
+        self.assertIn("--allow-subtrack", err)
+        code, _, err = self.set_(FakeGh(""), "--tracks-file", str(self.tracks), "beta-lab", "x")
+        self.assertEqual(code, 2)
+        self.assertIn("update the 'beta' domain row", err)
+
+    def test_allowed_cases(self):
+        gh = FakeGh(self.BODY)
+        self.assertEqual(self.set_(gh, "alpha", "Domain update")[0], 0)            # pid == domain
+        self.assertEqual(self.set_(gh, "Alpha Track1", "Existing row")[0], 0)     # row already exists
+        self.assertEqual(self.set_(gh, "beta-lab", "Opt in", "--allow-subtrack")[0], 0)
+        self.assertEqual(self.set_(gh, "beta-old", "Archived track")[0], 0)        # archived: not guarded
+        self.assertEqual(self.set_(gh, "gamma-ops", "Unregistered")[0], 0)
+        ids = [p.id for p in ps.parse_body(gh.issue["body"]).projects]
+        self.assertEqual(ids, ["alpha-partners", "alpha-track1", "alpha", "beta-lab", "beta-old", "gamma-ops"])
+
+    def test_no_registry_degrades_cleanly(self):
+        missing = {**self.env, "MUSEHIVE_TRACKS_FILE": str(self.tracks.with_name("none.tsv"))}
+        self.assertEqual(self.set_(FakeGh(""), "alpha-track1", "x", env=missing)[0], 0)
+        self.assertEqual(self.set_(FakeGh(""), "--tracks-file", "", "alpha-track1", "x")[0], 0)
+        self.assertIsNone(ps.check_not_subtrack(ps.parse_body(""), "alpha-track1", None))
+
+
 class HiveSeamTest(unittest.TestCase):
     def collect(self, payload, script=SCRIPT):
         calls = []

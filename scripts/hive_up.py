@@ -8,6 +8,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import tracks_registry          # optional: no module or no tracks.tsv -> no check
+except ImportError:
+    tracks_registry = None
 AGENTS = ("agy", "claude", "codex", "devin")
 CMD_EXE = "/mnt/c/Windows/System32/cmd.exe"
 
@@ -342,6 +347,8 @@ def main(argv=None):
                     help="claim a sub-queen badge for PROJECT and exit (never touches queen.json or the server)")
     ap.add_argument("--name", help="sub-queen label (default: 分蜂后 · PROJECT)")
     ap.add_argument("--retire-subqueen", action="store_true", help="drop this session's sub-queen badge and exit")
+    ap.add_argument("--tracks-file", default=None, help='tracks.tsv for --subqueen checks ("" disables)')
+    ap.add_argument("--allow-unregistered", action="store_true", help="skip the tracks.tsv check for --subqueen")
     a = ap.parse_args(argv)
     qfile = Path(a.queen_file) if a.queen_file else default_queen_file()
     sqfile = Path(a.subqueens_file) if a.subqueens_file else default_subqueens_file()
@@ -367,6 +374,14 @@ def main(argv=None):
         return emit(0 if role != "none" else 1, out, f"{label}: {reason}")
 
     if a.subqueen:
+        reg = (tracks_registry.load_tracks(a.tracks_file)
+               if tracks_registry and not a.allow_unregistered else None)
+        if reg is not None and a.subqueen.strip() not in reg.active_slugs():
+            known = sorted(reg.active_slugs())
+            return emit(2, {"subqueen": "unregistered", "project": a.subqueen, "tracks_file": str(reg.path),
+                            "registered": known},
+                        f"分蜂后腰牌 refused: '{a.subqueen}' 未登记在 {reg.path} (已登记: {', '.join(known) or '无'})；"
+                        "先登记 tracks.tsv，或传 --allow-unregistered 跳过")
         pid = a.queen_pid or find_ancestor_queen()
         status, claim = write_subqueen_claim(sqfile, a.subqueen, pid, a.queen_model, a.name)
         c = claim or {}

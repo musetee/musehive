@@ -288,6 +288,35 @@ class SubQueen(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertEqual(list(self.entries()), ["w1:p2"])
 
+    def test_subqueen_checked_against_tracks_registry(self):
+        tracks = Path(self.t) / "tracks.tsv"
+        tracks.write_text("slug\tdomain\trepos\tstatus\tnote\n# c\nalpha-track1\talpha\tr\tactive\t\n"
+                          "beta-lab\tbeta\tr\tactive\t\ngamma-old\tgamma\t\tarchived\t\n")
+        base = ("--queen-pid", "400", "--json")
+        rc, out = self.cli({"HERDR_PANE_ID": "w1:p1"}, "--subqueen", "alpha-track1", "--tracks-file", str(tracks), *base)
+        self.assertEqual((rc, json.loads(out)["subqueen"]), (0, "written"))
+        for bad in ("alpha-typo", "gamma-old"):                       # unregistered / archived
+            rc, out = self.cli({"HERDR_PANE_ID": "w1:p2"}, "--subqueen", bad, "--tracks-file", str(tracks), *base)
+            d = json.loads(out)
+            self.assertEqual((rc, d["subqueen"], d["registered"]), (2, "unregistered", ["alpha-track1", "beta-lab"]))
+        rc, out = self.cli({"HERDR_PANE_ID": "w1:p2"}, "--subqueen", "alpha-typo", "--tracks-file", str(tracks),
+                           "--queen-pid", "400")
+        self.assertEqual(rc, 2)
+        self.assertIn("--allow-unregistered", out)
+        self.assertEqual(list(self.entries()), ["w1:p1"], "refused claims must not write")
+        rc, _ = self.cli({"HERDR_PANE_ID": "w1:p2", "MUSEHIVE_TRACKS_FILE": str(tracks)},   # env path also works
+                         "--subqueen", "alpha-typo", *base)
+        self.assertEqual(rc, 2)
+        rc, _ = self.cli({"HERDR_PANE_ID": "w1:p2"}, "--subqueen", "alpha-typo", "--tracks-file", str(tracks),
+                         "--allow-unregistered", *base)
+        self.assertEqual(rc, 0)
+        rc, _ = self.cli({"HERDR_PANE_ID": "w1:p3"}, "--subqueen", "delta", "--tracks-file", "", *base)
+        self.assertEqual(rc, 0)                                         # "" disables the check
+        rc, _ = self.cli({"HERDR_PANE_ID": "w1:p4", "MUSEHIVE_TRACKS_FILE": str(Path(self.t) / "none.tsv")},
+                         "--subqueen", "epsilon", *base)
+        self.assertEqual(rc, 0)                                         # no registry file: unchanged behaviour
+        self.assertEqual(set(self.entries()), {"w1:p1", "w1:p2", "w1:p3", "w1:p4"})
+
     def test_retire_by_pid_fallback(self):
         self.claim("gamma", 500)
         self.claim("delta", 400)

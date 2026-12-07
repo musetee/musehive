@@ -22,7 +22,10 @@ States (emoji or keyword):
     paused  (⚪)   paused / low priority
 
 Commands:
-    set <project> [--name NAME] [--state S] [--url URL | --clear-url] [--date YYYY-MM-DD] SUMMARY...
+    set <project> [--name NAME] [--state S] [--url URL | --clear-url] [--date YYYY-MM-DD]
+        [--tracks-file PATH] [--allow-subtrack] SUMMARY...
+            With an optional tracks.tsv (see scripts/tracks_registry.py), a registered
+            sub-track may not open its own row; it updates its domain row instead.
     rm <project>
     list [--hive-json] [--demo]
 
@@ -51,6 +54,12 @@ try:
     import fcntl
 except ImportError:         # no flock on this platform: writes run unlocked
     fcntl = None
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import tracks_registry  # optional: no module or no tracks.tsv -> no sub-track check
+except ImportError:
+    tracks_registry = None
 
 SPEC_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#\d+$")
 URL_RE = re.compile(r"^https?://[^\s()<>\[\]]+$")
@@ -309,6 +318,20 @@ def upsert_project(parsed, query, summary, today, *, name=None, state=None,
     return replace(parsed, projects=(*parsed.projects, created))
 
 
+def check_not_subtrack(parsed, query, registry):
+    """Refuse to open a new overview row for a registered sub-track (its domain owns the row)."""
+    pid = slugify(query)
+    domain = registry.domain_for(pid) if registry is not None else None
+    if not domain or domain == pid or any(p.id == pid for p in parsed.projects):
+        return
+    row = next((p.name for p in parsed.projects if p.id == domain or p.id.startswith(domain + "-")
+                or p.name.lower().startswith(domain)), None)
+    hint = f"update its domain row (e.g. '{row}')" if row else f"update the '{domain}' domain row"
+    raise ProjectStatusError(
+        f"'{query}' is a sub-track of domain '{domain}' in {registry.path}; "
+        f"{hint} instead, or pass --allow-subtrack")
+
+
 def remove_project(parsed, query):
     check_no_duplicates(parsed)
     qid = slugify(query)
@@ -488,6 +511,9 @@ def cmd_write(args, spec, run, today, out, env=None):
             raise ProjectStatusError("the target issue is not open")
         parsed = parse_body(issue.get("body"))
         if args.command == "set":
+            if tracks_registry and not args.allow_subtrack:
+                check_not_subtrack(parsed, args.project,
+                                   tracks_registry.load_tracks(args.tracks_file, env=env))
             day = check_date(args.date) if args.date else today
             parsed = upsert_project(
                 parsed, args.project, " ".join(args.summary), day,
@@ -513,6 +539,9 @@ def build_parser():
     p_set.add_argument("--clear-url", action="store_true",
                        help="remove the existing link on this project")
     p_set.add_argument("--date", help="override date (YYYY-MM-DD)")
+    p_set.add_argument("--tracks-file", help='tracks.tsv for the sub-track check ("" disables)')
+    p_set.add_argument("--allow-subtrack", action="store_true",
+                       help="allow a registered sub-track to get its own row")
     p_set.add_argument("project", help="project id or name")
     p_set.add_argument("summary", nargs="+", help="one-sentence status summary")
 
