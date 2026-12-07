@@ -128,7 +128,7 @@ a.proj-name:hover { color:var(--accent); } a.proj-name:focus-visible { outline:2
 .gpu-head h3 { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--sub); margin:0; font-weight:500; }
 .gpu-host + .gpu-host { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; }
 .gpu-host-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; margin-top:10px; }
-.gpu-host-name { font-weight:600; font-size:13px; color:var(--text); }
+.gpu-host-name { font-weight:600; font-size:13px; color:var(--text); overflow-wrap:anywhere; }
 .gpu-sum { font:10px ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--sub); }
 .gpu-sum .hot { color:#ff8a7d; font-weight:600; }
 .gpu-err { color:var(--amber); font-size:11px; margin-top:8px; }
@@ -147,7 +147,7 @@ a.proj-name:hover { color:var(--accent); } a.proj-name:focus-visible { outline:2
 .gs-claimed .gpu-badge { color:var(--green); border-color:#40533a; }
 .gs-idle_locked { border-color:#554420; background:#1d180d; } .gs-idle_locked .gpu-badge { color:#e8c98a; border-color:#554420; } .gs-idle_locked .gpu-fill { background:var(--amber); }
 .gs-rogue { border:2px solid #e0564a; background:#2a1311; box-shadow:0 0 0 1px #e0564a33, 0 0 14px #e0564a33; }
-.gs-rogue .gpu-badge { color:#fff; background:#d9443a; border-color:#d9443a; } .gs-rogue .gpu-fill { background:#ff6b5e; } .gs-rogue .gpu-owner { color:#ffb2a9; }
+.gs-rogue .gpu-badge { color:#fff; background:#d14138; border-color:#d14138; } .gs-rogue .gpu-fill { background:#ff6b5e; } .gs-rogue .gpu-owner { color:#ffb2a9; }
 .gs-free { opacity:.8; } .gs-free .gpu-fill { background:#5d6a5a; }
 .telemetry { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:28px; }
 .tcard { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; min-width:0; }
