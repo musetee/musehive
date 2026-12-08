@@ -278,7 +278,7 @@ footer { display:flex; justify-content:space-between; gap:12px; color:#7e897c; f
   <div id="main"></div>
   </section>
   <section id="swarm-view" aria-label="Living pixel-bee hive cockpit" hidden>
-    <section class="proj-panel" id="projects-panel" aria-label="Project status" hidden></section>
+    <section class="proj-panel" id="projects-panel" aria-label="Project status" tabindex="-1" hidden></section>
     <section class="gpu-panel" id="gpu-panel" aria-label="GPU status" hidden></section>
     <div class="dock dock-calm" id="needs-dock" role="status">Reading hive…</div>
     <div class="telemetry">
@@ -916,10 +916,14 @@ function renderProjects(d) {
     ? todo.url : null;
   const todoCount = typeof todo.count === 'number' && Number.isFinite(todo.count) && todo.count >= 0
     ? Math.floor(todo.count) : 0;
+  const active = document.activeElement;
+  const key = isInside(panel, active) ? focusKeyOf(active) : null;
+  const focusedProject = key?.startsWith('proj-item:');
   if (!hasProj && !todoUrl) {
     if (!sectionChanged('projects', 'hidden')) return;
     panel.hidden = true;
     panel.replaceChildren();
+    if (focusedProject || active === panel) document.getElementById('hive-refresh').focus({ preventScroll: true });
     return;
   }
   const items = mpList(proj.projects);
@@ -983,8 +987,15 @@ function renderProjects(d) {
       nodes.push(grid);
     }
   }
+  const previousKeys = focusedProject
+    ? Array.from(panel.querySelectorAll('[data-focus-key]'), focusKeyOf).filter(k => k.startsWith('proj-item:')) : [];
   panel.hidden = false;
-  withFocus(panel, () => panel.replaceChildren(...nodes));
+  panel.replaceChildren(...nodes);
+  if (!restoreFocus(panel, key) && focusedProject) {
+    const index = previousKeys.indexOf(key);
+    const neighbors = previousKeys.slice(index + 1).concat(previousKeys.slice(0, index).reverse());
+    if (!neighbors.some(k => restoreFocus(panel, k))) panel.focus({ preventScroll: true });
+  }
 }
 
 const GPU_STATES = ['rogue', 'claimed', 'idle_locked', 'free'];
