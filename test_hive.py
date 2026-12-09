@@ -942,6 +942,7 @@ function el(tag) {
     setAttribute(k, v) { this.attrs[k] = String(v); },
     getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
     focus() { if (!this.disabled) global.document.activeElement = e; },
+    scrollIntoView(options) { this.scrollOptions = options; },
     get isConnected() { return e.parent ? e.parent.isConnected : Object.values(ids).includes(e); },
     showModal() { this.open = true; this.querySelectorAll('button, a[href]')[0].focus(); },
     close() { this.open = false; },
@@ -1533,6 +1534,39 @@ console.log('drawer keyboard checks passed');
   await api.pollHive();
   assert.strictEqual(document.activeElement.href, 'https://example.invalid/b',
     'duplicate model pool ids must keep focus on 2nd link');
+
+  const projects = ['alpha', 'beta', 'gamma'].map(id => ({
+    id, name: id, url: 'https://example.invalid/p/' + id,
+  }));
+  const projectLinks = () => findAll(projEl, n => n.tag === 'a' && hasCls(n, 'proj-name'));
+  const pollProjects = async rows => {
+    nextResp = fullPayload({ projects: { status: 'ok', projects: rows } });
+    await api.pollHive();
+  };
+  await pollProjects(projects);
+  projectLinks()[1].focus();
+  await pollProjects([projects[0], { ...projects[1], summary: 'Updated' }, projects[2]]);
+  assert.strictEqual(document.activeElement, projectLinks()[1],
+    'a project link that remains must regain focus after a rebuild');
+  assert.strictEqual(document.activeElement.scrollOptions, undefined,
+    'restoring focus to the same project must not scroll');
+  await pollProjects([projects[0], projects[2]]);
+  assert.strictEqual(document.activeElement, projectLinks()[1],
+    'removing a focused project must move focus to the next project link');
+  assert.strictEqual(document.activeElement.scrollOptions?.block, 'nearest',
+    'a replacement project link must be brought into view');
+  await pollProjects([projects[0]]);
+  assert.strictEqual(document.activeElement, projectLinks()[0],
+    'removing the last focused project must move focus to the previous project link');
+  await pollProjects([{ id: 'nolink', name: 'Not a link' }]);
+  assert.strictEqual(document.activeElement, projEl,
+    'when no project links remain, focus must stay on the Project Status section');
+  assert.strictEqual(projEl.scrollOptions?.block, 'nearest');
+  nextResp = fullPayload({ projects: { status: 'unconfigured' }, todo: { status: 'unconfigured' } });
+  await api.pollHive();
+  assert.strictEqual(document.activeElement, document.getElementById('hive-refresh'),
+    'when the panel itself hides, focus must stay in the Hive');
+  assert.strictEqual(document.activeElement.scrollOptions?.block, 'nearest');
 
   // Language switch must still re-render cached sections in the new language.
   api.setLang('zh');
