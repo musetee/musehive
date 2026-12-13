@@ -568,7 +568,6 @@ def collect_plugins(ctx):
 
 # ---------- queen boards ------------------------------------------------------
 
-BUILTIN_BOARD_FOLD = Path(__file__).resolve().parent / "scripts" / "board_fold.py"
 BUILTIN_QUOTA = Path(__file__).resolve().parent / "scripts" / "quota.py"
 
 
@@ -579,45 +578,6 @@ def find_quota_script(env=None):
         if (p := Path(hook).expanduser()).is_file():
             return p
     return BUILTIN_QUOTA if BUILTIN_QUOTA.is_file() else None
-
-
-def board_fold_script(ctx):
-    """Where board_fold.py lives: the ctx hook first (tests/default_ctx), then the
-    env override, then beside the swarm-hive hive.py. An explicit-but-missing hook
-    answers None instead of falling through to the sibling guess."""
-    cand = ctx.get("board_fold_script")
-    if cand is not None:
-        p = Path(str(cand)).expanduser()
-        return p if str(cand).strip() and p.is_file() else None
-    hook = os.environ.get("MUSEHIVE_BOARD_FOLD_SCRIPT", "").strip()
-    if hook:
-        p = Path(hook).expanduser()
-        return p if p.is_file() else None
-    hs = ctx.get("hive_script")
-    if hs:
-        p = Path(hs).parent / "board_fold.py"
-        if p.is_file():
-            return p
-    if (p := BUILTIN_BOARD_FOLD).is_file():
-        return p
-    return None
-
-
-def find_board_fold_script(env=None, hive_script=None):
-    """Discovery for default_ctx: MUSEHIVE_BOARD_FOLD_SCRIPT wins, else the sibling
-    of the resolved swarm-hive hive.py, else the built-in scripts/board_fold.py."""
-    env = os.environ if env is None else env
-    if hook := env.get("MUSEHIVE_BOARD_FOLD_SCRIPT", "").strip():
-        p = Path(hook).expanduser()
-        return p if p.is_file() else None
-    hs = hive_script if hive_script is not None else find_hive_script(env)
-    if hs:
-        p = Path(hs).parent / "board_fold.py"
-        if p.is_file():
-            return p
-    if BUILTIN_BOARD_FOLD.is_file():
-        return BUILTIN_BOARD_FOLD
-    return None
 
 
 def clean_board(b):
@@ -788,73 +748,6 @@ def clean_board_need(n):
             "generation": _int_or_none(n.get("generation"))}
 
 
-def collect_boards(ctx):
-    """Slow source: folded queen boards via `board_fold.py --json` (read-only).
-    A run failure propagates so the cache keeps the last good fold; a payload
-    reporting empty/partial/error is still a clean observation."""
-    script = board_fold_script(ctx)
-    if script is None:
-        raise Unavailable("board_fold 未接入")
-    out = ctx["run"]([sys.executable, str(script), "--json"], timeout=BOARD_TIMEOUT)
-    data = json.loads(out)
-    if not isinstance(data, dict):
-        raise ValueError("board_fold.py output is not a JSON object")
-    observed = data.get("observed_at")
-    boards, bees, live = [], [], {}
-    for raw in (data.get("boards") or [])[:MAX_BOARDS]:
-        if not isinstance(raw, dict) or not raw.get("board"):
-            continue
-        boards.append(clean_board(raw))
-        if str(raw.get("status") or "") != "ok":
-            continue
-        bees += board_bees(raw, observed)
-        if qb := queen_bee(raw, raw.get("queen"), observed):
-            bees.append(qb)
-        for blk in raw.get("blocks") or []:
-            if isinstance(blk, dict):
-                live[(str(raw["board"]), str(blk.get("key") or ""))] = (
-                    str(blk.get("state") or ""), blk.get("generation"))
-    needs = [clean_board_need(n) for n in (data.get("needs_you") or [])[:MAX_BOARD_NEEDS]
-             if isinstance(n, dict) and board_need_ok(n, live)]
-    problems = [one_line(scrub_home(p), 120)
-                for p in (data.get("problems") or [])[:8]]
-    reason = data.get("reason")
-    return {"status": str(data.get("status") or "error"),
-            "configured": bool(data.get("configured")),
-            "reason": one_line(scrub_home(reason), 160) if reason else None,
-            "observed_at": observed, "boards": boards, "bees": bees,
-            "needs_you": needs, "problems": problems}
-
-
-def collect_todo(ctx):
-    """Optional boss queue link via `scripts/boss_todo.py list --hive-json` (read-only).
-    Returns a compact count + GitHub issue URL so the cockpit links straight to
-    GitHub instead of duplicating every to-do line in the Needs-You dock."""
-    idle = {"status": "unavailable", "configured": False, "count": 0, "url": None}
-    script = ctx.get("todo_script")
-    if not script or not Path(str(script)).is_file():
-        return idle
-    data = json.loads(ctx["run"]([sys.executable, str(script), "list", "--hive-json"],
-                                 timeout=BOARD_TIMEOUT))
-    if not isinstance(data, dict) or data.get("status") != "ok":
-        return idle
-    raw_count = data.get("count")
-    if isinstance(raw_count, int) and not isinstance(raw_count, bool) and raw_count >= 0:
-        count = raw_count
-    else:
-        count = len([n for n in (data.get("needs_you") or []) if isinstance(n, dict)])
-    return {"status": "ok", "configured": bool(data.get("configured", True)),
-            "count": count, "url": http_url(data.get("url"))}
-
-
-def _demo_todo(ctx):
-    """Clearly fake GitHub boss to-do link when optional boss_todo.py is present."""
-    if not BUILTIN_QUOTA.with_name("boss_todo.py").is_file():
-        return {"status": "unavailable", "configured": False, "count": 0, "url": None}
-    return {"status": "ok", "configured": True, "count": 3,
-            "url": "https://example.invalid/demo/todo/issues/1"}
-
-
 PROJECT_STATES = ("active", "review", "blocked", "done", "paused")
 PROJECT_SOURCES = ("issue", "demo")
 MAX_PROJECTS = 24
@@ -881,36 +774,6 @@ def clean_project(raw):
     updated = one_line(raw.get("updated_at"), 16)
     return {"id": pid, "name": name, "state": state, "summary": summary,
             "updated_at": updated, "url": http_url(raw.get("url"))}
-
-
-def collect_projects(ctx):
-    """Optional project-status strip via `scripts/project_status.py list --hive-json`
-    (read-only). Script deleted or issue unconfigured: unavailable, never an error."""
-    idle = {"status": "unavailable", "configured": False, "projects": []}
-    script = ctx.get("projects_script")
-    if not script or not Path(str(script)).is_file():
-        return idle
-    argv = [sys.executable, str(script), "list", "--hive-json",
-            *ctx.get("projects_args", ())]
-    data = json.loads(ctx["run"](argv, timeout=BOARD_TIMEOUT))
-    if not isinstance(data, dict) or data.get("status") != "ok":
-        return idle
-    source = data.get("source")
-    if source not in PROJECT_SOURCES:
-        source = "issue"
-    items = []
-    for raw in (data.get("projects") or [])[:MAX_PROJECTS]:
-        if isinstance(raw, dict) and (cleaned := clean_project(raw)):
-            items.append(cleaned)
-    return {"status": "ok", "configured": bool(data.get("configured", True)),
-            "source": source, "issue_url": http_url(data.get("issue_url")),
-            "projects": items}
-
-
-def _demo_projects(ctx):
-    """The script's built-in public demo projects: --demo never reads local config or gh."""
-    return collect_projects({"run": default_run, "projects_args": ["--demo"],
-                             "projects_script": BUILTIN_QUOTA.with_name("project_status.py")})
 
 
 GPU_STATES = ("rogue", "claimed", "idle_locked", "free")
@@ -1985,10 +1848,7 @@ def default_ctx(roster=None, env=None):
                                or state / "muse-swarm/queen.json"),
             "roster": roster, "run": default_run, "which": shutil.which,
             "hive_script": hs, "hostname": socket.gethostname().split(".")[0],
-            "board_fold_script": find_board_fold_script(env, hs),
             "quota_script": find_quota_script(env),
-            "todo_script": BUILTIN_QUOTA.with_name("boss_todo.py"),
-            "projects_script": BUILTIN_QUOTA.with_name("project_status.py"),
             "gpu_script": BUILTIN_QUOTA.with_name("gpu_status.py"),
             "model_pool_script": BUILTIN_QUOTA.with_name("model_pool.py"),
             "status_script": find_status_script(env)}
@@ -2006,9 +1866,6 @@ def live_cache(roster=None, demo=False, env=None):
             "config": {"fn": _demo_config, "ttl": SLOW_TTL, "pool": "slow"},
             "plugins": {"fn": _demo_plugins, "ttl": SLOW_TTL, "pool": "slow"},
             "tasks": {"fn": _demo_tasks, "ttl": FAST_TTL, "pool": "fast"},
-            "boards": {"fn": _demo_boards, "ttl": BOARD_TTL, "pool": "slow"},
-            "projects": {"fn": _demo_projects, "ttl": SLOW_TTL, "pool": "fast"},
-            "todo": {"fn": _demo_todo, "ttl": SLOW_TTL, "pool": "fast"},
             "model_pool": {"fn": _demo_model_pool, "ttl": SLOW_TTL, "pool": "fast"},
             "gpus": {"fn": _demo_gpus, "ttl": SLOW_TTL, "pool": "fast"},
         }, ctx=ctx, demo=True)
@@ -2021,9 +1878,6 @@ def live_cache(roster=None, demo=False, env=None):
         "config": {"fn": collect_config, "ttl": SLOW_TTL, "pool": "slow"},
         "plugins": {"fn": collect_plugins, "ttl": SLOW_TTL, "pool": "slow"},
         "tasks": {"fn": collect_tasks, "ttl": FAST_TTL, "pool": "fast"},
-        "boards": {"fn": collect_boards, "ttl": BOARD_TTL, "pool": "slow"},
-        "projects": {"fn": collect_projects, "ttl": BOARD_TTL, "pool": "slow"},
-        "todo": {"fn": collect_todo, "ttl": BOARD_TTL, "pool": "slow"},
         "model_pool": {"fn": collect_model_pool, "ttl": SLOW_TTL, "pool": "fast"},
         "gpus": {"fn": collect_gpus, "ttl": BOARD_TTL, "pool": "slow"},
     }, ctx=ctx)

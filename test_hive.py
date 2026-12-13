@@ -627,13 +627,13 @@ class DemoPayloadTest(unittest.TestCase):
         self.addCleanup(c.close)
         d = c.get()
         for _ in range(40):          # slow lanes land asynchronously; wait for them
-            if d["quota"].get("vendors") and d["plugins"] and d["boards"]:
+            if d["quota"].get("vendors") and d["plugins"]:
                 break
             time.sleep(0.05)
             d = c.get()
         self.assertEqual(d["mode"], "demo")
-        self.assertEqual(len(d["bees"]), 8)
-        self.assertEqual(len(d["needs_you"]), 2)
+        self.assertEqual(len(d["bees"]), 6)
+        self.assertEqual(len(d["needs_you"]), 1)
         zones = {b["zone"] for b in d["bees"]}
         self.assertEqual(zones, {"working", "attention", "resting"})
         self.assertEqual({v["vendor"] for v in d["quota"]["vendors"]},
@@ -641,8 +641,7 @@ class DemoPayloadTest(unittest.TestCase):
         self.assertTrue(any(v["status"] == "unavailable" for v in d["quota"]["vendors"]))
         self.assertEqual(d["gate"]["verdict"], "ok")
         self.assertEqual(len(d["plugins"]), 1)
-        self.assertTrue(d["coverage"]["boards"]["connected"])
-        self.assertEqual(d["boards"][0]["board"], "demo/example#1")
+        self.assertEqual(d["boards"], [])
         blob = json.dumps(d, ensure_ascii=False)
         self.assertNotIn("github.com", blob)
         e1, e2 = d["etag"], c.get()["etag"]
@@ -658,7 +657,8 @@ class DemoPayloadTest(unittest.TestCase):
         self.assertEqual(ttls["quota"], (90.0, "slow"))
         self.assertEqual(ttls["config"], (60.0, "slow"))
         self.assertEqual(ttls["plugins"], (60.0, "slow"))
-        self.assertEqual(ttls["boards"], (hive.BOARD_TTL, "slow"))
+        for dead in ("boards", "projects", "todo"):
+            self.assertNotIn(dead, ttls)
 
 
 class DefaultRunTest(unittest.TestCase):
@@ -881,12 +881,12 @@ class HttpTest(unittest.TestCase):
         self.attach(demo=True)
         d = json.loads(self.get("/api/hive").read())
         self.assertEqual(d["mode"], "demo")
-        for _ in range(40):     # slow lanes land asynchronously; wait for boards
-            if len(d["bees"]) == 8:
+        for _ in range(40):     # slow lanes land asynchronously
+            if len(d["bees"]) == 6:
                 break
             time.sleep(0.05)
             d = json.loads(self.get("/api/hive").read())
-        self.assertEqual(len(d["bees"]), 8)
+        self.assertEqual(len(d["bees"]), 6)
         with self.assertRaises(urllib.error.HTTPError) as e:
             self.get("/api/hive/plugin/demo-board")
         self.assertEqual(e.exception.code, 403)

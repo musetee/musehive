@@ -1,4 +1,4 @@
-"""Built-in quota / board_fold collectors: discovery, overrides, direct quota call. Offline."""
+"""Built-in quota collector: discovery, overrides, direct quota call. Offline."""
 import json
 import sys
 import tempfile
@@ -15,16 +15,12 @@ PANEL = {"hive": 1, "panel": "swarm-quota", "status": "ok", "observed_at": "t",
 
 class BuiltinCollectors(unittest.TestCase):
     def test_builtin_discovery(self):
-        self.assertEqual(hive.find_board_fold_script({}, None), ROOT / "scripts/board_fold.py")
         self.assertEqual(hive.find_quota_script({}), ROOT / "scripts/quota.py")
 
     def test_env_overrides_win(self):
         with tempfile.TemporaryDirectory() as d:
-            bf, q = Path(d) / "bf.py", Path(d) / "q.py"
-            bf.write_text("")
+            q = Path(d) / "q.py"
             q.write_text("")
-            self.assertEqual(hive.find_board_fold_script(
-                {"MUSEHIVE_BOARD_FOLD_SCRIPT": str(bf)}, None), bf)
             self.assertEqual(hive.find_quota_script({"MUSEHIVE_QUOTA_SCRIPT": str(q)}), q)
 
     def test_collect_quota_direct(self):
@@ -44,9 +40,11 @@ class BuiltinCollectors(unittest.TestCase):
         with self.assertRaises(hive.Unavailable):
             hive.collect_quota({"quota_script": "", "hive_script": None})
 
-    def test_board_fold_explicit_disable_no_fallthrough(self):
-        self.assertIsNone(hive.board_fold_script({"board_fold_script": ""}))
-        self.assertEqual(hive.board_fold_script({}), ROOT / "scripts/board_fold.py")
+    def test_legacy_board_polling_removed(self):
+        c = hive.live_cache()
+        self.addCleanup(c.close)
+        for dead in ("boards", "projects", "todo"):
+            self.assertNotIn(dead, c.sources)
 
 
 if __name__ == "__main__":
