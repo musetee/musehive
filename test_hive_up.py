@@ -20,6 +20,27 @@ def fake_proc(root, pid, ppid, start, argv, comm="x"):
     (d / "comm").write_text(comm)
 
 
+class Cli(unittest.TestCase):
+    def test_removed_tracks_options(self):
+        help_out = io.StringIO()
+        with contextlib.redirect_stdout(help_out), self.assertRaises(SystemExit) as exc:
+            hu.main(["--help"])
+        self.assertEqual(exc.exception.code, 0)
+
+        for option in ("--tracks-file=tracks.tsv", "--allow-unregistered"):
+            flag = option.split("=", 1)[0]
+            with self.subTest(flag=flag, check="help"):
+                self.assertNotIn(flag, help_out.getvalue())
+            with self.subTest(flag=flag, check="rejected"):
+                err = io.StringIO()
+                with mock.patch.object(hu, "is_current_queen", return_value=(True, "", None)), \
+                        contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err), \
+                        self.assertRaises(SystemExit) as exc:
+                    hu.main(["--whoami", option])
+                self.assertEqual(exc.exception.code, 2)
+                self.assertIn(f"unrecognized arguments: {option}", err.getvalue())
+
+
 class Queen(unittest.TestCase):
     def test_find_and_write(self):
         with tempfile.TemporaryDirectory() as t:

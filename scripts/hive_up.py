@@ -342,8 +342,6 @@ def main(argv=None):
                     help="claim a sub-queen badge for PROJECT and exit (never touches queen.json or the server)")
     ap.add_argument("--name", help="sub-queen label (default: 分蜂后 · PROJECT)")
     ap.add_argument("--retire-subqueen", action="store_true", help="drop this session's sub-queen badge and exit")
-    ap.add_argument("--tracks-file", default=None, help='tracks.tsv for --subqueen checks ("" disables)')
-    ap.add_argument("--allow-unregistered", action="store_true", help="skip the tracks.tsv check for --subqueen")
     a = ap.parse_args(argv)
     qfile = Path(a.queen_file) if a.queen_file else default_queen_file()
     sqfile = Path(a.subqueens_file) if a.subqueens_file else default_subqueens_file()
