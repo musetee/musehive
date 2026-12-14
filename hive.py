@@ -70,8 +70,6 @@ NOTE_SNAPSHOT = ("Read-only snapshot, not a live heartbeat. Launched does not me
 NOTE_EMPTY = "No session records found. Start a my-rules session, then refresh."
 NOTE_ERROR = ("Cannot read session source. Check its JSON format and permissions; "
               "no demo data has been substituted.")
-NOTE_BOARD_UNCONFIGURED = ("看板未接入（未配置 ~/.config/swarm-hive/boards "
-                         "或 SWARM_HIVE_BOARDS）")
 NOTE_BOARD_UNREACHABLE = "看板不可达（保留上次结果或请检查 gh/网络）"
 NOTE_BOARD_UNAVAILABLE = "看板未接入（找不到 board_fold.py）"
 NOTE_BOARD_PARTIAL = "部分看板不可达"
@@ -1667,7 +1665,7 @@ class HiveCache:
                           "partial": False, "note": NOTE_BOARD_UNAVAILABLE}
         else:
             boards_cov = {"connected": False, "configured": False,
-                          "partial": False, "note": NOTE_BOARD_UNCONFIGURED}
+                          "partial": False, "note": ""}
         coverage = {
             "panes": {"connected": fleet_v.get("status") == "ok"},
             "processes": {"connected": bool(local_v)},

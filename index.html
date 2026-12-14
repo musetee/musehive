@@ -540,7 +540,6 @@ const BACKEND_EN = {
   '进程正常退出': 'Exited cleanly', '已手动停止': 'Stopped manually',
   '暂无任务': 'No tasks yet', '状态暂不可用': 'Status unavailable',
   '蜂后会话未在本机运行或已离开': 'Queen session is not running locally or has left',
-  '看板未接入（未配置 ~/.config/swarm-hive/boards 或 SWARM_HIVE_BOARDS）': 'Boards not connected (~/.config/swarm-hive/boards or SWARM_HIVE_BOARDS unset)',
   '看板不可达（保留上次结果或请检查 gh/网络）': 'Boards unreachable (keeping last snapshot; check gh/network)',
   '项目状态读取失败（请检查 gh/网络）': 'Failed to read project status (check gh/network)',
   '看板未接入（找不到 board_fold.py）': 'Boards not connected (board_fold.py not found)',
@@ -840,16 +839,15 @@ function renderHive(d) {
 }
 
 function calmDockText(d) {
-  // "clear" only when BOTH sides are verifiably fine; otherwise name the
-  // source that is unconfigured, unreachable, partial or still collecting.
   const cov = d.coverage || {}, boards = cov.boards || {}, panes = cov.panes || {};
-  const fleet = (d.sources || {}).fleet || {}, bsrc = (d.sources || {}).boards || {};
+  const fleet = (d.sources || {}).fleet || {}, bsrc = (d.sources || {}).boards;
   const paneOK = !!(panes.connected && fleet.status === 'ok');
-  const boardOK = !!(boards.connected && !boards.partial && bsrc.status === 'ok');
-  if (paneOK && boardOK) return t('dock_both_ok');
   const p = paneOK ? t('dock_pane_ok')
     : fleet.status === 'collecting' ? t('dock_pane_collecting')
     : t('dock_pane_off');
+  if (!bsrc) return p;
+  const boardOK = !!(boards.connected && !boards.partial && bsrc.status === 'ok');
+  if (paneOK && boardOK) return t('dock_both_ok');
   const b = boardOK ? t('dock_board_ok')
     : boards.connected ? t('dock_board_partial')
     : boards.configured === true

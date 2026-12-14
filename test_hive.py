@@ -53,7 +53,7 @@ class CacheMechanicsTest(unittest.TestCase):
                     "bees", "gate", "quota", "config", "plugins", "coverage", "sources"):
             self.assertIn(key, d)
         self.assertFalse(d["coverage"]["boards"]["connected"])
-        self.assertIn("看板未接入", d["coverage"]["boards"]["note"])
+        self.assertEqual(d["coverage"]["boards"]["note"], "")
         self.assertNotIn("没有待办", json.dumps(d, ensure_ascii=False))
 
     def test_single_flight_under_concurrency(self):
@@ -1001,11 +1001,13 @@ const fuelMeta = ids['fuel-body'].children[0].children[1].children
 assert.deepStrictEqual(fuelMeta, ['Resets 12-04 12:00 · sampled 10:11:12',
   'Resets unknown · sampled unknown']);
 console.log('quota timestamp checks passed');
+api.renderDock(calm);
+assert.strictEqual(api.dock().textContent, 'Panes not connected');
 api.setLang('zh');
 api.renderDock({ ...calm, coverage: { ...calm.coverage, panes: { connected: true } },
                  sources: { fleet: { status: 'ok' } } });
 assert.match(api.dock().textContent, /无阻塞/);
-assert.match(api.dock().textContent, /看板未接入/);
+assert.doesNotMatch(api.dock().textContent, /看板/);
 for (const st of ['unavailable', 'error', 'stale']) {
   api.renderDock({ ...calm,
                    coverage: { ...calm.coverage, panes: { connected: st === 'stale' } },
