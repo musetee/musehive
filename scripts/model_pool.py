@@ -42,6 +42,7 @@ Only an https:// address is passed on; anything else becomes null.
     (neither)     a plain listing; exit 2 for a broken file
 """
 import argparse
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -59,6 +60,36 @@ FIELDS = ("id", "label", "vendor", "client", "family", "model", "roles", "enable
 URL_RE = re.compile(r"https://[A-Za-z0-9.-]+(?::\d{1,5})?(?:[/?#](?:(?![<>\"'`\\])[!-~])*)?")
 MAX_BYTES = 256 * 1024
 MAX_POOLS, MAX_ROLES, MAX_URL = 24, 8, 300
+
+
+def _load_shared_model_pool():
+    """Prefer Work Cloud's stdlib-only `live.model_pool` when available; fall back cleanly."""
+    try:
+        from live import model_pool as shared  # type: ignore[import-not-found]
+        if hasattr(shared, "parse_model_pool_data") and hasattr(shared, "resolve_pool_path"):
+            return shared
+    except Exception:
+        pass
+    here = Path(__file__).resolve()
+    candidates = [
+        parent / "work-cloud" / "live" / "model_pool.py"
+        for parent in here.parents
+        if (parent / "work-cloud" / "live" / "model_pool.py").is_file()
+    ]
+    for cand in candidates:
+        try:
+            spec = importlib.util.spec_from_file_location("_workcloud_live_model_pool", cand)
+            if spec and spec.loader:
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                if hasattr(mod, "parse_model_pool_data") and hasattr(mod, "resolve_pool_path"):
+                    return mod
+        except Exception:
+            continue
+    return None
+
+
+_SHARED_POOL = _load_shared_model_pool()
 
 # Built-in public defaults in priority order: official pages only, nothing personal.
 DEFAULT_POOLS = (
@@ -162,12 +193,74 @@ def clean_floors(raw):
     return floors
 
 
+def _translate_shared_error(err):
+    """Map a structured `live.model_pool` error to a zero-leak short Chinese message."""
+    code = err.get("code")
+    field = str(err.get("field") or "配置")
+    if code in ("invalid_root", "invalid_version"):
+        return f"配置须为 version 为 {VERSION} 的 JSON 对象"
+    if code == "invalid_floors":
+        return "floors 须为对象"
+    if code == "invalid_floor_value":
+        return f"{field} 须为 0–100 的有限数"
+    if code in ("invalid_pools", "missing_pools"):
+        return "pools 须为列表"
+    if code == "too_many_pools":
+        return f"pools 超过 {MAX_POOLS} 项"
+    if code == "duplicate_pool_id":
+        idx = err.get("index", 0)
+        first = err.get("first_index", 0)
+        return f"pools[{idx}].id 与 pools[{first}].id 重复"
+    if code == "invalid_pool_entry":
+        if "." not in field:
+            return f"{field} 须为对象"
+        if field.endswith(".roles") or field.endswith(".allowed_roles"):
+            return f"{field} 须为列表"
+        if field.endswith(".enabled") or field.endswith(".disabled"):
+            return f"{field} 须为布尔值"
+        return f"{field} 须为非空字符串"
+    if code == "ambiguous_pool_entry":
+        return f"{field} 配置存在歧义"
+    return "配置有误"
+
+
+def _card_pool_from_shared(p):
+    def text(value, limit=40):
+        return clean_text(value, limit) or "?"
+
+    return {
+        "id": text(p["id"]),
+        "label": text(p.get("label") or p["id"]),
+        "vendor": text(p.get("vendor") or p["client"]).lower(),
+        "client": text(p["client"]),
+        "family": text(p["family"]),
+        "model": text(p.get("model") or "default", 60),
+        "roles": [r for r in (clean_text(r, 16) for r in p.get("roles") or ()) if r][:MAX_ROLES],
+        "enabled": bool(p["enabled"]),
+        "url": clean_url(p.get("url")),
+    }
+
+
 def parse_config(text):
     """File text → (floors, pools); PoolError when the shape is not version 1."""
     try:
         data = json.loads(text)
     except (ValueError, RecursionError):
         raise PoolError("配置 JSON 语法错误") from None
+    if _SHARED_POOL is not None:
+        parsed = _SHARED_POOL.parse_model_pool_data(
+            data,
+            source_path="<config>",
+            strict=False,
+            default_pools=DEFAULT_POOLS,
+            max_pools=MAX_POOLS,
+        )
+        if not parsed.get("valid"):
+            errs = parsed.get("authority_errors") or ()
+            raise PoolError(_translate_shared_error(errs[0] if errs else {}))
+        order = parsed.get("pool_order") or list((parsed.get("pools") or {}).keys())
+        pools_map = parsed.get("pools") or {}
+        return dict(parsed["floors"]), [_card_pool_from_shared(pools_map[pid]) for pid in order]
     if not isinstance(data, dict) or data.get("version") != VERSION:
         raise PoolError(f"配置须为 version 为 {VERSION} 的 JSON 对象")
     floors = clean_floors(data.get("floors", {}))
@@ -191,6 +284,8 @@ def parse_config(text):
 
 def config_path(flag=None, env=None):
     """(path, named): named is True when the flag or the variable chose the path."""
+    if _SHARED_POOL is not None:
+        return _SHARED_POOL.resolve_pool_path(flag, env=env)
     env = os.environ if env is None else env
     explicit = flag if flag is not None else env.get(CONFIG_ENV) or None
     if explicit is not None:

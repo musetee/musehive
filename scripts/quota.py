@@ -7,8 +7,11 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import json
+import os
+from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 PROVIDERS = ("claude", "codex", "devin", "antigravity")
 PANEL_ID = "swarm-quota"
@@ -23,6 +26,34 @@ INSTALL_HINT = "https://github.com/steipete/CodexBar/releases"
 
 NO_DATA = "无数据"   # no usable number, unknown reset time or unknown sample time
 STALE = "待刷新"     # the sample is older than 15 minutes or the reset point has passed
+
+
+def _load_shared_quota_module():
+    """Import `live.quota` when available (mixed-version safe; returns None if absent)."""
+    try:
+        from live import quota as shared_quota
+        if hasattr(shared_quota, "normalize_codexbar_windows"):
+            return shared_quota
+    except Exception:
+        pass
+    candidates = []
+    env_root = os.environ.get("WORK_CLOUD_ROOT")
+    if env_root:
+        candidates.append(Path(env_root).expanduser())
+    # Standard sibling checkout layout: ~/projects/tools/{musehive/musehive/scripts/quota.py, work-cloud}
+    candidates.append(Path(__file__).resolve().parents[3] / "work-cloud")
+    for root in candidates:
+        if (root / "live" / "quota.py").is_file():
+            root_str = str(root)
+            if root_str not in sys.path:
+                sys.path.insert(0, root_str)
+            try:
+                from live import quota as shared_quota
+                if hasattr(shared_quota, "normalize_codexbar_windows"):
+                    return shared_quota
+            except Exception:
+                continue
+    return None
 
 
 def timestamp(value):
@@ -70,38 +101,135 @@ def window_state(used, reset, observed, now):
     return None
 
 
-def describe(record, now=None):
-    now = now or datetime.now(timezone.utc)
-    observed = timestamp(record["usage"].get("updatedAt"))
-    rows = []
+def _structured_from_record(record, now):
+    """Build canonical structured window records before any human display formatting."""
+    shared = _load_shared_quota_module()
+    now_ts = now.timestamp()
+    if shared is not None:
+        try:
+            return shared.normalize_codexbar_windows(
+                record,
+                provider_hint=str(record.get("provider") or "unknown").strip().lower(),
+                now_ts=now_ts,
+                tz_name="UTC",
+                stale_after_s=FRESH.total_seconds(),
+                source="codexbar_json",
+                provenance="codexbar_json",
+            )
+        except Exception:
+            pass
+
+    # Mixed-version local fallback preserving the same canonical structured fields
+    provider = str(record.get("provider") or "unknown").strip().lower()
+    observed = timestamp((record.get("usage") or {}).get("updatedAt"))
+    obs_ts = round(observed.timestamp(), 6) if observed else None
+    obs_iso = observed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if observed else None
+    out = []
     merged = {}
     for title, window in windows(record):
         reset = timestamp(window.get("resetsAt"))
         if reset and reset.year <= 1970:
             reset = None
         used = window.get("usedPercent")
+        numeric = type(used) in (float, int) and 0 <= used <= 100
+        used_pct = round(float(used), 2) if numeric else None
+        rem_pct = round(100.0 - used_pct, 2) if used_pct is not None else None
         minutes = window.get("windowMinutes")
-        # The same window reported under two labels (agy: "Gemini Models" and "Gemini weekly"):
-        # same length, same use, same reset -> one row. An unknown length never merges.
-        key = (minutes, used, reset) if type(minutes) is int else None
+        dur_s = minutes * 60 if type(minutes) is int and minutes > 0 else None
+        reset_ts = round(reset.timestamp(), 6) if reset else None
+        reset_iso = reset.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if reset else None
+        key = (minutes, used_pct, reset_ts) if type(minutes) is int and minutes > 0 else None
         if key is not None and key in merged:
-            row = merged[key]
-            if title not in row["labels"]:
-                row["labels"].append(title)
-                row["window"] = " / ".join(row["labels"])
+            existing = merged[key]
+            lbls = existing["_labels"]
+            if title not in lbls:
+                lbls.append(title)
+                existing["window_label"] = " / ".join(lbls)
             continue
-        state = window_state(used, reset, observed, now)
-        row = dict(window=title, labels=[title],
-                   duration=duration_text(minutes),
-                   remaining_percent=None if state else round(100 - used, 2),
-                   state=state or "ok",
-                   resets_at=display_time(reset),
-                   observed_at=display_time(observed))
-        rows.append(row)
+        raw_age = (now_ts - obs_ts) if obs_ts is not None else None
+        freshness_s = round(max(0.0, raw_age), 3) if raw_age is not None else None
+        stale = bool(
+            rem_pct is None
+            or obs_ts is None
+            or (raw_age is not None and (raw_age > FRESH.total_seconds() or raw_age < -CLOCK_SKEW.total_seconds()))
+            or (reset_ts is not None and reset_ts <= now_ts)
+        )
+        status = "unknown" if rem_pct is None else ("stale" if stale else "ok")
+        wkey = duration_text(minutes) or title.strip().lower().replace(" ", "_") or "unknown"
+        item = {
+            "provider": provider,
+            "account_id": "shared",
+            "account_scope": "shared",
+            "limit_id": provider,
+            "model_group": title,
+            "window_key": wkey,
+            "window_label": title,
+            "window_duration_s": dur_s,
+            "unit": "percent" if rem_pct is not None else "unknown",
+            "remaining": rem_pct,
+            "used": used_pct,
+            "used_percent": used_pct,
+            "remaining_percent": rem_pct,
+            "observed_at": obs_iso,
+            "observed_at_ts": obs_ts,
+            "resets_at": reset_iso,
+            "resets_at_ts": reset_ts,
+            "reset_source": "detected" if reset_ts is not None else "unknown",
+            "freshness_s": freshness_s,
+            "stale": stale,
+            "status": status,
+            "source": "codexbar_json",
+            "provenance": "codexbar_json",
+            "_labels": [title],
+        }
+        out.append(item)
         if key is not None:
-            merged[key] = row
-    for row in rows:
-        del row["labels"]
+            merged[key] = item
+    for item in out:
+        item.pop("_labels", None)
+    return out
+
+
+def describe(record, now=None):
+    now = now or datetime.now(timezone.utc)
+    structured_list = _structured_from_record(record, now)
+    rows = []
+    for sw in structured_list:
+        obs_dt = timestamp(sw.get("observed_at"))
+        res_dt = timestamp(sw.get("resets_at"))
+        used = sw.get("used_percent")
+        dur_s = sw.get("window_duration_s")
+        minutes = dur_s // 60 if isinstance(dur_s, int) and dur_s > 0 and dur_s % 60 == 0 else None
+        state = window_state(used, res_dt, obs_dt, now)
+        row = dict(
+            window=sw.get("window_label") or sw.get("window_key") or "window",
+            duration=duration_text(minutes),
+            remaining_percent=None if state else round(100 - used, 2),
+            state=state or "ok",
+            resets_at=display_time(res_dt),
+            observed_at=display_time(obs_dt),
+            # Structured provider metadata preserved before human formatting:
+            window_key=sw.get("window_key"),
+            window_duration_s=dur_s,
+            unit=sw.get("unit", "unknown"),
+            remaining=sw.get("remaining"),
+            used_percent=used,
+            resets_at_iso=sw.get("resets_at"),
+            resets_at_ts=sw.get("resets_at_ts"),
+            observed_at_iso=sw.get("observed_at"),
+            observed_at_ts=sw.get("observed_at_ts"),
+            freshness_s=sw.get("freshness_s"),
+            stale=bool(sw.get("stale", state is not None)),
+            status=sw.get("status", "unknown"),
+            source=sw.get("source", "codexbar_json"),
+            provenance=sw.get("provenance", "codexbar_json"),
+            account_id=sw.get("account_id", "shared"),
+            account_scope=sw.get("account_scope", "shared"),
+            limit_id=sw.get("limit_id", sw.get("provider")),
+            model_group=sw.get("model_group"),
+            structured=sw,
+        )
+        rows.append(row)
     return rows
 
 
@@ -116,7 +244,11 @@ def collect(provider):
             if record.get("usage") and not proc.returncode:
                 rows = describe(record)
                 if rows:
-                    return dict(provider=provider, windows=rows)
+                    return dict(
+                        provider=provider,
+                        windows=rows,
+                        structured_windows=[r["structured"] for r in rows if isinstance(r.get("structured"), dict)],
+                    )
             message = str(record.get("error", ""))
             if "only supported on macOS" in message:
                 return dict(provider=provider, reason="该版本的读取方式仅支持 macOS")
@@ -142,18 +274,27 @@ def window_text(row):
 def hive_payload(results):
     sections = []
     failed = []
+    all_structured_windows = []
     for result in results:
         rows = []
+        structured_windows = []
         for r in result.get("windows", []):
             pct = r["remaining_percent"]
             rows.append([window_text(r), r["state"] if pct is None else f"{pct:g}%",
                          r["resets_at"], r["observed_at"]])
+            if isinstance(r.get("structured"), dict):
+                structured_windows.append(r["structured"])
+        if not structured_windows and isinstance(result.get("structured_windows"), list):
+            structured_windows = list(result["structured_windows"])
         section = {"heading": result["provider"], "columns": COLUMNS, "rows": rows}
+        if structured_windows:
+            section["structured_windows"] = structured_windows
+            all_structured_windows.extend(structured_windows)
         if "reason" in result:
             section["note"] = "未知 · " + result["reason"]
             failed.append(f"{result['provider']}：{result['reason']}")
         sections.append(section)
-    payload = {"status": "ok", "sections": sections}
+    payload = {"status": "ok", "sections": sections, "structured_windows": all_structured_windows}
     if failed and len(failed) == len(results):
         payload.update(status="error", reason="四家都没有读数（" + "；".join(failed) + "）")
     elif failed:
